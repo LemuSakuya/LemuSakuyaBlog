@@ -725,3 +725,58 @@ html {
 :root:not(.dark) .custom-md spoiler {
   --_spoiler-mask: color-mix(in oklch, var(--primary) 55%, white 45%);
 }
+
+/* Keep navigation and floating controls clear of iOS safe areas.
+   The insets are zero on displays without a cutout or home indicator. */
+#top-row {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+#main-grid {
+  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (min-width: 768px) {
+  #top-row,
+  #main-grid {
+    padding-left: max(1rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  }
+}
+
+#navbar-wrapper {
+  top: env(safe-area-inset-top, 0px);
+}
+
+#page-progress-bar {
+  top: env(safe-area-inset-top, 0px);
+}
+
+:root body .floating-controls-container {
+  right: calc(var(--fab-group-right) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--fab-group-bottom) + env(safe-area-inset-bottom, 0px));
+}
+
+:root body .music-player-fab-anchor {
+  right: calc(var(--fab-group-right, 1.5rem) + env(safe-area-inset-right, 0px)) !important;
+  bottom: calc(var(--music-anchor-bottom) + env(safe-area-inset-bottom, 0px));
+}
+
+:root body .music-player-fab-shell {
+  max-height: calc(100dvh - var(--music-anchor-bottom) - 1.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+:root body .music-player {
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  right: calc(1rem + env(safe-area-inset-right, 0px));
+}
+
+@media (max-width: 768px) {
+  :root body .music-player {
+    bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)) !important;
+    right: calc(0.5rem + env(safe-area-inset-right, 0px)) !important;
+  }
+}
