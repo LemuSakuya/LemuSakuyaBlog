@@ -1,371 +1,229 @@
-/**
- * Shared like counter state + hit queue per (namespace, key).
- * Multiple LikeButton instances (e.g. sidebar + article footer) share one bucket.
- */
-type Unsubscribe = () => void;
-
-export type Store<T> = {
-	subscribe: (fn: (v: T) => void) => Unsubscribe;
-	set: (v: T) => void;
-	update: (fn: (v: T) => T) => void;
-	get: () => T;
+// One server snapshot and one write queue for every heart and article card on the page.
+type Snapshot = {
+	counts: Record<string, number>;
+	remaining: number;
+	limit: number;
+	resetAt: number;
 };
+type Listener = (snapshot: Snapshot | null) => void;
+const endpoint = "/api/diary?action=likes";
+const listeners = new Set<Listener>();
+const queue: string[] = [];
+let server: Snapshot | null = null;
+let reading: AbortController | undefined;
+let writing = false;
+let poll: ReturnType<typeof setInterval> | undefined;
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+let channel: BroadcastChannel | undefined;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-function createStore<T>(initial: T): Store<T> {
-	let value = initial;
-	const subs = new Set<(v: T) => void>();
-
-	function set(v: T) {
-		value = v;
-		for (const fn of subs) {fn(value);}
+function notify(message: string) {
+	let toast = document.getElementById("like-notice");
+	if (!toast) {
+		toast = document.createElement("div");
+		toast.id = "like-notice";
+		toast.setAttribute("role", "status");
+		document.body.append(toast);
 	}
+	toast.textContent = message;
+	clearTimeout(toastTimer);
+	toastTimer = setTimeout(() => toast.remove(), 3000);
+}
 
-	function update(fn: (v: T) => T) {
-		set(fn(value));
+function publish() {
+	let view = server;
+	if (server && queue.length) {
+		const counts = { ...server.counts };
+		for (const key of queue) {
+			counts[key] = (counts[key] ?? 0) + 1;
+		}
+		view = {
+			...server,
+			counts,
+			remaining: server.remaining - queue.length,
+		};
 	}
-
-	function subscribe(fn: (v: T) => void): Unsubscribe {
-		subs.add(fn);
-		fn(value);
-		return () => subs.delete(fn);
+	for (const fn of listeners) {
+		fn(view);
 	}
+}
 
-	function get() {
-		return value;
+function accept(data: Snapshot) {
+	if (
+		!data?.counts ||
+		!Number.isInteger(data.remaining) ||
+		!Number.isInteger(data.resetAt)
+	) {
+		throw new Error("Invalid likes response");
 	}
-
-	return { subscribe, set, update, get };
+	server = data;
 }
 
-const ABACUS_BASE = "https://abacus.jasoncameron.dev";
-const HIT_INTERVAL_MS = 350;
-const POLL_MS = 10_000;
-const ERR_BACKOFF_MS = 1500;
-const RATE429_DEFAULT_MS = 2000;
-const DAILY_LIKE_LIMIT = 25;
-const DAILY_LIKE_KEY_PREFIX = "like-daily-total";
-
-export type LikeBucketState = {
-	serverCount: number;
-	pendingHits: number;
-};
-
-type BucketMeta = {
-	state: Store<LikeBucketState>;
-	queueRunning: boolean;
-	nextAvailableAt: number;
-	refCount: number;
-	bc: BroadcastChannel | null;
-	pollTimer: ReturnType<typeof setInterval> | null;
-	onVis: (() => void) | null;
-	onStorage: ((ev: StorageEvent) => void) | null;
-	namespace: string;
-	key: string;
-};
-
-const buckets = new Map<string, BucketMeta>();
-
-function bucketId(namespace: string, key: string) {
-	return `${namespace}::${key}`;
-}
-
-function abacusUrl(action: "hit" | "get", namespace: string, key: string) {
-	return `${ABACUS_BASE}/${action}/${encodeURIComponent(namespace)}/${encodeURIComponent(key)}`;
-}
-
-function sleep(ms: number) {
-	return new Promise<void>((resolve) => setTimeout(resolve, ms));
-}
-
-function parseRetryAfterMs(res: Response): number {
-	const raw = res.headers.get("Retry-After");
-	if (raw == null || raw === "") {return RATE429_DEFAULT_MS;}
-	const n = Number(raw);
-	if (!Number.isFinite(n) || n <= 0) {return RATE429_DEFAULT_MS;}
-	// Abacus documents ms (not seconds).
-	return n;
-}
-
-function getTodayLocalDateKey(): string {
-	const now = new Date();
-	const y = now.getFullYear();
-	const m = String(now.getMonth() + 1).padStart(2, "0");
-	const d = String(now.getDate()).padStart(2, "0");
-	return `${y}-${m}-${d}`;
-}
-
-function getDailyLikeStorageKey(dateKey = getTodayLocalDateKey()): string {
-	return `${DAILY_LIKE_KEY_PREFIX}-${dateKey}`;
-}
-
-function getDailyLikeCountNow(dateKey = getTodayLocalDateKey()): number {
+async function refresh() {
+	if (reading || writing || queue.length || document.hidden) {
+		return;
+	}
+	const request = new AbortController();
+	reading = request;
+	const timer = setTimeout(() => request.abort(), 8000);
 	try {
-		const n = Number(localStorage.getItem(getDailyLikeStorageKey(dateKey)));
-		if (!Number.isFinite(n) || n < 0) {return 0;}
-		return Math.floor(n);
+		const response = await fetch(endpoint, {
+			cache: "no-store",
+			signal: request.signal,
+		});
+		if (!response.ok) {
+			return;
+		}
+		const snapshot = await response.json();
+		if (request.signal.aborted) {
+			return;
+		}
+		accept(snapshot);
+		publish();
 	} catch {
-		return 0;
-	}
-}
-
-function setDailyLikeCountNow(count: number, dateKey = getTodayLocalDateKey()) {
-	try {
-		localStorage.setItem(
-			getDailyLikeStorageKey(dateKey),
-			String(Math.max(0, Math.floor(count))),
-		);
-	} catch {
-		/* ignore */
-	}
-}
-
-function tryConsumeDailyLikeQuota(): boolean {
-	const dateKey = getTodayLocalDateKey();
-	const current = getDailyLikeCountNow(dateKey);
-	if (current >= DAILY_LIKE_LIMIT) {return false;}
-	setDailyLikeCountNow(current + 1, dateKey);
-	return true;
-}
-
-async function runQueue(meta: BucketMeta) {
-	if (meta.queueRunning) {return;}
-	meta.queueRunning = true;
-
-	while (meta.state.get().pendingHits > 0) {
-		const wait = Math.max(
-			0,
-			meta.nextAvailableAt - Date.now(),
-			HIT_INTERVAL_MS,
-		);
-		await sleep(wait);
-
-		const st = meta.state.get();
-		if (st.pendingHits <= 0) {break;}
-
-		try {
-			const res = await fetch(abacusUrl("hit", meta.namespace, meta.key));
-			if (res.status === 429) {
-				meta.nextAvailableAt = Date.now() + parseRetryAfterMs(res);
-				continue;
-			}
-
-			const data: unknown = await res.json();
-			const value =
-				data &&
-				typeof data === "object" &&
-				"value" in data &&
-				typeof (data as { value: unknown }).value === "number"
-					? (data as { value: number }).value
-					: null;
-
-			meta.state.update((s) => {
-				if (value != null) {
-					return {
-						...s,
-						serverCount: Math.max(s.serverCount, value),
-						pendingHits: Math.max(0, s.pendingHits - 1),
-					};
-				}
-				return { ...s, pendingHits: Math.max(0, s.pendingHits - 1) };
-			});
-		} catch {
-			meta.nextAvailableAt = Date.now() + ERR_BACKOFF_MS;
+		// Keep the last confirmed values while offline. Poll again when visible.
+	} finally {
+		clearTimeout(timer);
+		if (request === reading) {
+			reading = undefined;
 		}
 	}
-
-	meta.queueRunning = false;
 }
 
-export function safeKey(raw: string): string {
-	if (raw.length <= 32) {return raw;}
-	let h = 0;
-	for (let i = 0; i < raw.length; i++) {
-		h = ((h << 5) - h + raw.charCodeAt(i)) | 0;
+function schedule() {
+	if (writing || flushTimer) {
+		return;
 	}
-	return `${raw.slice(0, 20)}-${(h >>> 0).toString(36)}`;
+	// Coalesce rapid taps to stay within the shared nginx POST rate limit.
+	flushTimer = setTimeout(flush, 550);
 }
 
-export function ensureBucket(namespace: string, key: string): BucketMeta {
-	const id = bucketId(namespace, key);
-	let meta = buckets.get(id);
-	if (!meta) {
-		meta = {
-			state: createStore<LikeBucketState>({
-				serverCount: 0,
-				pendingHits: 0,
-			}),
-			queueRunning: false,
-			nextAvailableAt: 0,
-			refCount: 0,
-			bc: null,
-			pollTimer: null,
-			onVis: null,
-			onStorage: null,
-			namespace,
-			key,
-		};
-		buckets.set(id, meta);
+async function flush() {
+	clearTimeout(flushTimer);
+	flushTimer = undefined;
+	if (!server || writing || !queue.length) {
+		return;
 	}
-	return meta;
-}
-
-export function attachBucket(
-	namespace: string,
-	key: string,
-	handlers: {
-		onServerCountPersist: (n: number) => void;
-		onPendingHitsPersist: (n: number) => void;
-		/** Keys used for localStorage; enables sync across tabs / windows on the same origin. */
-		localStorageKeys: {
-			serverCount: string;
-			pendingHits: string;
-		};
-		loadInitial: () => {
-			serverCount: number;
-			pendingHits: number;
-		};
-	},
-): {
-	state: Store<LikeBucketState>;
-	click: () => "like" | "limit";
-	refresh: () => Promise<void>;
-	detach: () => void;
-} {
-	const meta = ensureBucket(namespace, key);
-	meta.refCount += 1;
-
-	const init = handlers.loadInitial();
-	meta.state.update((s) => ({
-		...s,
-		serverCount: Math.max(s.serverCount, init.serverCount),
-		pendingHits: Math.max(s.pendingHits, init.pendingHits),
-	}));
-
-	async function refresh() {
-		try {
-			const res = await fetch(abacusUrl("get", meta.namespace, meta.key));
-			const data: unknown = await res.json();
-			const value =
-				data &&
-				typeof data === "object" &&
-				"value" in data &&
-				typeof (data as { value: unknown }).value === "number"
-					? (data as { value: number }).value
-					: null;
-			if (value != null) {
-				meta.state.update((s) => ({
-					...s,
-					serverCount: Math.max(s.serverCount, value),
-				}));
-			}
-		} catch {
-			/* ignore */
-		}
-	}
-
-	function click(): "like" | "limit" {
-		if (!tryConsumeDailyLikeQuota()) {
-			return "limit";
-		}
-
-		meta.state.update((s) => ({
-			...s,
-			pendingHits: s.pendingHits + 1,
-		}));
-
-		const st = meta.state.get();
-		handlers.onPendingHitsPersist(st.pendingHits);
-
-		try {
-			meta.bc?.postMessage({ type: "myhit" });
-		} catch {
-			/* ignore */
-		}
-
-		void runQueue(meta);
-		return "like";
-	}
-
-	function onBcMessage(ev: MessageEvent) {
-		const t = ev.data?.type;
-		if (t === "myhit" || t === "refresh") {
-			void refresh();
-		}
-	}
-
-	function applyStorageSnapshot() {
-		const snap = handlers.loadInitial();
-		meta.state.update((s) => ({
-			...s,
-			serverCount: Math.max(s.serverCount, snap.serverCount),
-			pendingHits: Math.max(s.pendingHits, snap.pendingHits),
-		}));
-	}
-
-	function onStorage(ev: StorageEvent) {
-		const k = ev.key;
-		if (!k) {return;}
-		const { serverCount, pendingHits } = handlers.localStorageKeys;
-		if (k !== serverCount && k !== pendingHits) {return;}
-		applyStorageSnapshot();
-		void refresh();
-	}
-
-	if (meta.refCount === 1) {
-		meta.bc = new BroadcastChannel(`like-${namespace}-${key}`);
-		meta.bc.addEventListener("message", onBcMessage);
-
-		meta.onStorage = onStorage;
-		window.addEventListener("storage", meta.onStorage);
-
-		meta.onVis = () => {
-			if (document.visibilityState === "visible") {void refresh();}
-		};
-		document.addEventListener("visibilitychange", meta.onVis);
-		window.addEventListener("focus", meta.onVis);
-
-		meta.pollTimer = setInterval(() => {
-			void refresh();
-		}, POLL_MS);
-
-		void refresh();
-	}
-
-	const unsubPersist = meta.state.subscribe((s) => {
-		handlers.onServerCountPersist(s.serverCount);
-		handlers.onPendingHitsPersist(s.pendingHits);
+	writing = true;
+	const hits = queue.slice();
+	const body = JSON.stringify({
+		id: crypto.randomUUID(),
+		hits,
+		resetAt: server.resetAt,
 	});
-
-	// If we restored pending hits from storage, resume sending them.
-	if (meta.state.get().pendingHits > 0) {
-		void runQueue(meta);
-	}
-
-	function detach() {
-		unsubPersist();
-		meta.refCount -= 1;
-		if (meta.refCount <= 0) {
-			if (meta.pollTimer) {clearInterval(meta.pollTimer);}
-			meta.pollTimer = null;
-
-			if (meta.onVis) {
-				document.removeEventListener("visibilitychange", meta.onVis);
-				window.removeEventListener("focus", meta.onVis);
-				meta.onVis = null;
+	let confirmed = false;
+	try {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			if (attempt) {
+				await new Promise((resolve) =>
+					setTimeout(resolve, attempt * 900),
+				);
 			}
-
-			if (meta.onStorage) {
-				window.removeEventListener("storage", meta.onStorage);
-				meta.onStorage = null;
+			try {
+				const response = await fetch(endpoint, {
+					method: "POST",
+					body,
+					keepalive: true,
+					cache: "no-store",
+					headers: { "Content-Type": "application/json" },
+					signal: AbortSignal.timeout(8000),
+				});
+				if (response.status === 429 || response.status >= 500) {
+					continue;
+				}
+				if (!response.ok && response.status !== 409) {
+					break;
+				}
+				accept(await response.json());
+				confirmed = true;
+				if (response.status === 409) {
+					queue.length = 0;
+					notify("已到北京时间零点，请重新点赞");
+				}
+				break;
+			} catch {
+				// Every retry uses the same batch ID, even if the first response was lost.
 			}
-
-			meta.bc?.removeEventListener("message", onBcMessage);
-			meta.bc?.close();
-			meta.bc = null;
-
-			buckets.delete(bucketId(namespace, key));
+		}
+	} finally {
+		writing = false;
+		queue.splice(0, hits.length);
+		if (confirmed) {
+			queue.splice(server.remaining);
+			channel?.postMessage("refresh");
+			if (server.remaining === 0) {
+				notify(limitMessage(server.limit));
+			}
+		} else {
+			queue.length = 0;
+			notify("点赞未能确认，正在重新同步");
+			void refresh();
+		}
+		publish();
+		if (queue.length) {
+			schedule();
 		}
 	}
+}
 
-	return { state: meta.state, click, refresh, detach };
+function onVisibility() {
+	if (document.hidden) {
+		void flush();
+	} else {
+		void refresh();
+	}
+}
+
+export function watchLikes(listener: Listener) {
+	listeners.add(listener);
+	if (listeners.size === 1) {
+		if (typeof BroadcastChannel !== "undefined") {
+			channel = new BroadcastChannel("blog-likes");
+			channel.onmessage = refresh;
+		}
+		document.addEventListener("visibilitychange", onVisibility);
+		window.addEventListener("pagehide", flush);
+		window.addEventListener("pageshow", refresh);
+		window.addEventListener("focus", refresh);
+		window.addEventListener("online", refresh);
+		poll = setInterval(refresh, 5000);
+		void refresh();
+	}
+	publish();
+	return () => {
+		listeners.delete(listener);
+		if (listeners.size) {
+			return;
+		}
+		clearInterval(poll);
+		channel?.close();
+		channel = undefined;
+		document.removeEventListener("visibilitychange", onVisibility);
+		window.removeEventListener("pagehide", flush);
+		window.removeEventListener("pageshow", refresh);
+		window.removeEventListener("focus", refresh);
+		window.removeEventListener("online", refresh);
+	};
+}
+
+export function limitMessage(limit: number) {
+	return `该 IP 今日已赞 ${limit} 次，北京时间零点恢复`;
+}
+
+export function like(key: string) {
+	if (!server) {
+		notify("正在获取点赞数，请稍后再试");
+		void refresh();
+		return false;
+	}
+	if (server.remaining <= queue.length) {
+		notify(limitMessage(server.limit));
+		void refresh();
+		return false;
+	}
+	reading?.abort();
+	queue.push(key);
+	publish();
+	schedule();
+	return true;
 }

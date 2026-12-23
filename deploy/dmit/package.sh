@@ -10,10 +10,14 @@ if grep -q 'trycloudflare.com\|DMIT 測試站' dist/index.html dist/diary/edit/i
 fi
 node --input-type=module - "$out/server.mjs" <<'JS'
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 const astro = createRequire(createRequire(import.meta.url).resolve("astro"));
 const { build } = createRequire(astro.resolve("vite"))("esbuild");
+const posts = JSON.parse(readFileSync("dist/api/allPostMeta.json", "utf8"));
+if (!posts.length || posts.some(p => !p.id)) throw Error("Missing post IDs");
 await build({
     entryPoints: ["deploy/dmit/server.mjs"], outfile: process.argv[2], bundle: true,
+    define: { __PUBLISHED_POST_IDS__: JSON.stringify(posts.map(p => p.id)) },
     platform: "node", format: "esm", target: "node22",
     banner: { js: 'import { createRequire } from "node:module"; const require=createRequire(import.meta.url);' },
 });

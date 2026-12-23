@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { diaryHandler } from "../../server/diary.js";
+import initialCounts from "../../server/like-seed.json" with { type: "json" };
+import { likeHandler } from "../../server/likes.js";
 import { openStore } from "./store.mjs";
 
 if (
@@ -14,8 +16,19 @@ const store = openStore(
 	"seed",
 );
 const handler = diaryHandler({ read: store.read, write: store.write });
+// The production bundle embeds the exact published IDs, including nested paths.
+const published = typeof __PUBLISHED_POST_IDS__ !== "undefined";
+const likes = likeHandler(store.db, {
+	postIds: published ? __PUBLISHED_POST_IDS__ : undefined,
+	initialCounts: published ? initialCounts : {},
+});
 const server = createServer((req, res) => {
 	if (req.url.split("?")[0] !== "/api/diary") return res.writeHead(404).end();
+	if (
+		new URL(req.url, "http://localhost").searchParams.get("action") ===
+		"likes"
+	)
+		return likes(req, res);
 	return handler(req, res);
 });
 server.listen(Number(process.env.BLOG_PORT || 18481), "127.0.0.1");

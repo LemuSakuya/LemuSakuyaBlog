@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Cloudflare Tunnel | lemublog-dmit-prod | 两个已代理的网站 CNAME 连接 DMIT 的出站隧道。其他 Host 返回 404 |
 | lemublog-web | 127.0.0.1:18580 | 独立 Nginx。只暴露 current/public 和 /api/diary |
-| lemublog | 127.0.0.1:18581 | 站主认证、日记、公告及上传图片。只允许访问本机网络 |
+| lemublog | 127.0.0.1:18581 | 站主认证、日记、公告、点赞及上传图片。只允许访问本机网络 |
 | lemublog-tunnel | 127.0.0.1:18582 | 隧道健康检查与指标 |
 | 当前版本 | /srv/lemublog/current | 指向一个 release 目录，包含 public、server.mjs 和 REVISION |
 | 持久数据 | /var/lib/lemublog/blog.sqlite | 首次启动从 /opt/lemublog/seed 导入公开内容，此后独立保存 |
@@ -26,6 +26,18 @@ Node 和 cloudflared 的独立可执行文件位于 /opt/lemublog，更新时单
 - DMIT 的 `lemublog-deploy` 账号仅允许专用公钥通过强制命令提交发布包，禁止端口转发及交互终端。服务端接收脚本固定安装在 /opt/lemublog，由 root 管理。仓库里的接收脚本修改不会自动替换服务器上的管理程序。
 - 轮换部署密钥时，生成专用 Ed25519 密钥对，将公钥和本目录的 `install-receiver.sh`、`receive.sh`、`unpack.py` 放在 DMIT 的同一临时目录。审核后以 root 在该目录执行 `bash install-receiver.sh /绝对路径/部署公钥.pub`，然后更新环境机密中的私钥。此操作会替换专用账号原先的公钥。请勿使用个人登录密钥。
 - 目前服务器通过 HTTPS 查询公开仓库 main。若要将仓库改为私有，请先为该查询配置受限的只读权限。
+
+## 点赞计数
+
+博客悬浮爱心、文章爱心分别累计，每个公网 IP 每天全站合计可赞 100 次，北京时间零点刷新额度。同一网络出口下的设备共享额度。打开的前台页面每 5 秒同步一次，重新聚焦时立即同步。首页和文章按钮均使用 `/api/diary?action=likes`，该接口允许访客点赞，日记和公告写入仍需站主登录。
+
+正式站通过 Cloudflare Tunnel 和本机 Nginx 读取 `CF-Connecting-IP`，不信任客户端提交的 IP 或 `X-Forwarded-For`。请保持源站只监听回环地址。每日额度以带密钥的 IP 摘要记录，跨天后第一次写入清理旧批次。同一批请求重试只累计一次。数据和站主内容共用 SQLite 备份。生产打包时从 `dist/api/allPostMeta.json` 提取允许的文章 ID，旧 Abacus 可读取的计数在 `server/like-seed.json`，只初始化缺失的计数。不要把浏览器缓存的旧点赞队列导入数据库。
+
+本机执行 `pnpm dev` 使用独立的 `cache/likes-dev.sqlite`。运行 `node --test scripts/likes.test.mjs` 检查多客户端、并发、重试和跨日行为。发布后可通过以下命令只读检查额度和计数。
+
+```sh
+curl -fsS 'https://lemusakuya.com/api/diary?action=likes'
+```
 
 ## 修改站长密码
 

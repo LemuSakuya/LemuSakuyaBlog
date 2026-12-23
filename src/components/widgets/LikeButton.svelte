@@ -1,13 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 
-	import { siteConfig } from "@/config";
-
-	import {
-		attachBucket,
-		type LikeBucketState,
-		safeKey,
-	} from "./likeButtonState";
+	import { like, limitMessage, watchLikes } from "./likeButtonState";
 
 	export let type: "global" | "post" = "global";
 	export let postId: string | undefined = undefined;
@@ -17,9 +11,20 @@
 
 	let isLoading = true;
 
-	let serverCount = 0;
-	let pendingHits = 0;
-	$: count = serverCount + pendingHits;
+	let count = 0;
+	let remaining = 0;
+	let limit = 0;
+	$: exhausted = !isLoading && remaining === 0;
+	$: hint = isLoading
+		? "正在同步点赞数"
+		: exhausted
+			? limitMessage(limit)
+			: `今日该 IP 全站还可赞 ${remaining} 次`;
+	$: label =
+		(type === "post" ? "给文章点赞" : "给博客点赞") +
+		(isLoading ? "" : `，已有 ${count} 个赞`) +
+		"，" +
+		hint;
 	let isActive = false;
 	let activeTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Brief pulse on click only; heart stays idle when false. */
@@ -29,29 +34,7 @@
 	let particleSeq = 0;
 	let particles: Particle[] = [];
 
-	const namespace = new URL(siteConfig.siteURL).hostname.replace(
-		/[^a-zA-Z0-9_-]/g,
-		"-",
-	);
-	const rawKey = type === "post" ? `post-${postId || "unknown"}` : "global";
-	const key = safeKey(rawKey);
-
-	const legacyLikedKey =
-		type === "post" ? `liked-post-${postId}` : "liked-global";
-	const legacyCountKey =
-		type === "post" ? `like-count-post-${postId}` : "like-count-global";
-
-	const legacyMyClicksKey =
-		type === "post" ? `like-my-clicks-post-${postId}` : "like-my-clicks-global";
-	const countCacheKey =
-		type === "post" ? `like-server-count-post-${postId}` : "like-server-count-global";
-	const pendingHitsKey =
-		type === "post"
-			? `like-pending-hits-post-${postId}`
-			: "like-pending-hits-global";
-
-	let detach: (() => void) | null = null;
-	let unsubscribe: (() => void) | null = null;
+	$: key = type === "post" ? "post-" + postId : "global";
 
 	function spawnHeartParticle() {
 		const id = ++particleSeq;
@@ -64,114 +47,37 @@
 		}, 700);
 	}
 
-	function clearLegacyLikeUiKeys() {
-		try {
-			localStorage.removeItem(legacyMyClicksKey);
-			localStorage.removeItem(legacyLikedKey);
-		} catch {
-			/* ignore */
-		}
-	}
-
-	function loadInitialFromStorage(): {
-		serverCount: number;
-		pendingHits: number;
-	} {
-		const cachedCount = Number(localStorage.getItem(countCacheKey));
-		const legacyCount = Number(localStorage.getItem(legacyCountKey));
-		const count =
-			(Number.isFinite(cachedCount) ? cachedCount : 0) ||
-			(Number.isFinite(legacyCount) ? legacyCount : 0) ||
-			0;
-
-		const cachedPending = Number(localStorage.getItem(pendingHitsKey));
-		const pending =
-			Number.isFinite(cachedPending) && cachedPending > 0
-				? Math.floor(cachedPending)
-				: 0;
-
-		return {
-			serverCount: Math.max(0, count),
-			pendingHits: pending,
-		};
-	}
-
-	function persistServerCount(n: number) {
-		try {
-			localStorage.setItem(countCacheKey, String(Math.max(0, n)));
-		} catch {
-			/* ignore */
-		}
-	}
-
-	function persistPendingHits(n: number) {
-		try {
-			const v = Math.max(0, Math.floor(n));
-			if (v === 0) {
-				localStorage.removeItem(pendingHitsKey);
-			} else {
-				localStorage.setItem(pendingHitsKey, String(v));
-			}
-		} catch {
-			/* ignore */
-		}
-	}
-
 	function handleLike() {
-		if (isLoading) {return;}
-		if (activeTimer) {clearTimeout(activeTimer);}
-		activeTimer = null;
-
-		const outcome = likeApi?.click();
-		if (outcome === "like") {
-			isActive = true;
-			activeTimer = setTimeout(() => {
-				isActive = false;
-				activeTimer = null;
-			}, 320);
-			spawnHeartParticle();
-		} else {
-			isActive = false;
+		if (!like(key)) {
+			return;
 		}
+		if (activeTimer) {
+			clearTimeout(activeTimer);
+		}
+		isActive = true;
+		activeTimer = setTimeout(() => {
+			isActive = false;
+			activeTimer = null;
+		}, 320);
+		spawnHeartParticle();
 	}
-
-	let likeApi:
-		| {
-				state: { subscribe: (fn: (s: LikeBucketState) => void) => () => void };
-				click: () => "like" | "limit";
-				detach: () => void;
-		  }
-		| null = null;
 
 	onMount(() => {
-		clearLegacyLikeUiKeys();
-
-		likeApi = attachBucket(namespace, key, {
-			onServerCountPersist: persistServerCount,
-			onPendingHitsPersist: persistPendingHits,
-			localStorageKeys: {
-				serverCount: countCacheKey,
-				pendingHits: pendingHitsKey,
-			},
-			loadInitial: loadInitialFromStorage,
+		const stop = watchLikes((state) => {
+			if (!state) {
+				return;
+			}
+			count = state.counts[key] ?? 0;
+			remaining = state.remaining;
+			limit = state.limit;
+			isLoading = false;
 		});
-
-		unsubscribe = likeApi.state.subscribe((s) => {
-			serverCount = s.serverCount;
-			pendingHits = s.pendingHits;
-		});
-
-		isLoading = false;
-
-		detach = () => {
-			if (activeTimer) {clearTimeout(activeTimer);}
-			unsubscribe?.();
-			likeApi?.detach();
-			unsubscribe = null;
-			likeApi = null;
+		return () => {
+			if (activeTimer) {
+				clearTimeout(activeTimer);
+			}
+			stop();
 		};
-
-		return detach;
 	});
 </script>
 
@@ -180,10 +86,10 @@
 		<button
 			onclick={handleLike}
 			type="button"
-			aria-disabled={isLoading}
+			aria-disabled={isLoading || exhausted}
 			class={`like-fab btn-card ${heartPulse ? "active" : ""} ${isLoading ? "is-loading" : ""}`}
-			title="点赞"
-			aria-label="点赞"
+			title={tooltipText ? undefined : hint}
+			aria-label={label}
 		>
 			<span class="like-fab__icon" aria-hidden="true">
 				<svg
@@ -219,6 +125,7 @@
 				class="pointer-events-none absolute right-full top-1/2 z-50 mr-3 w-[14rem] -translate-y-1/2 translate-x-1 rounded-xl border border-[var(--line-divider)] bg-[var(--card-bg)] px-3.5 py-2.5 text-left text-sm leading-relaxed text-black/80 opacity-0 shadow-lg transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100 dark:text-white/85"
 			>
 				{tooltipText}
+				<span class="mt-1 block text-xs text-75">{hint}</span>
 			</div>
 		{/if}
 	</div>
@@ -226,10 +133,10 @@
 	<button
 		onclick={handleLike}
 		type="button"
-		aria-disabled={isLoading}
+		aria-disabled={isLoading || exhausted}
 		class={`flex items-center gap-2 rounded-lg px-3 py-2 transition-all duration-300 active:scale-95 cursor-pointer like-inline-btn ${heartPulse ? "like-inline-btn-active" : ""} ${isLoading ? "opacity-70" : ""}`}
-		title="点赞"
-		aria-label="点赞"
+		title={tooltipText ? undefined : hint}
+		aria-label={label}
 	>
 		<svg
 			class="h-5 w-5 transition-all duration-300"
@@ -246,12 +153,32 @@
 			/>
 		</svg>
 		{#if showLabel && !isLoading}
-			<span class="text-sm font-medium text-white">{count}</span>
+			<span class="text-sm font-medium text-[var(--primary)]"
+				>{count}</span
+			>
 		{/if}
 	</button>
 {/if}
 
 <style>
+	:global(#like-notice) {
+		position: fixed;
+		z-index: 9999;
+		bottom: calc(2rem + env(safe-area-inset-bottom));
+		left: 50%;
+		transform: translateX(-50%);
+		width: max-content;
+		max-width: 90vw;
+		padding: 0.65rem 1rem;
+		background: var(--card-bg);
+		color: color-mix(in srgb, var(--primary) 35%, currentColor);
+		font-size: 0.88rem;
+		border: 1px solid var(--line-divider);
+		border-radius: 1rem;
+		box-shadow: 0 3px 20px rgb(0 0 0 / 15%);
+		pointer-events: none;
+	}
+
 	.like-particles {
 		position: absolute;
 		inset: 0;
@@ -284,8 +211,7 @@
 		0% {
 			opacity: 0;
 			transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y)))
-				rotate(var(--r))
-				scale(0.9);
+				rotate(var(--r)) scale(0.9);
 		}
 		10% {
 			opacity: 1;
@@ -296,8 +222,7 @@
 					calc(-50% + var(--x)),
 					calc(-50% + var(--y) - 22px)
 				)
-				rotate(var(--r))
-				scale(1.05);
+				rotate(var(--r)) scale(1.05);
 		}
 	}
 

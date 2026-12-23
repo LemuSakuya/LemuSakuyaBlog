@@ -81,5 +81,5 @@ export function openStore(filename, seedDir) {
 			throw error;
 		}
 	}
-	return { read, write, close: () => db.close() };
+	return { db, read, write, close: () => db.close() };
 }

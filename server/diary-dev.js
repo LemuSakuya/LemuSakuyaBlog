@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { DatabaseSync } from "node:sqlite";
 import { BlobPreconditionFailedError } from "@vercel/blob";
 import { loadEnv } from "../scripts/load-env.js";
 import { diaryHandler } from "./diary.js";
+import { likeHandler } from "./likes.js";
 
 function etagFor(buffer) {
 	return '"' + createHash("sha256").update(buffer).digest("hex").slice(0, 24) + '"';
@@ -76,6 +78,10 @@ export function diaryDevPlugin() {
 		name: "diary-dev-api",
 		configureServer(server) {
 			loadEnv();
+			fs.mkdirSync("cache", { recursive: true });
+			const db = new DatabaseSync("cache/likes-dev.sqlite");
+			const likes = likeHandler(db, { address: req => req.socket.remoteAddress });
+			server.httpServer?.once("close", () => db.close());
 			const useRemoteBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 			const store = useRemoteBlob ? null : createLocalBlobStore();
 			const handler = diaryHandler({
@@ -87,6 +93,10 @@ export function diaryDevPlugin() {
 			server.middlewares.use((req, res, next) => {
 				const pathname = (req.url || "").split("?")[0];
 				if (pathname === "/api/diary" || pathname === "/api/diary/") {
+					if (new URL(req.url, "http://localhost").searchParams.get("action") === "likes") {
+						void likes(req, res);
+						return;
+					}
 					void handler(req, res);
 					return;
 				}
