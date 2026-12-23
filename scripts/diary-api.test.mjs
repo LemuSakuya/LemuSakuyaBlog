@@ -48,7 +48,9 @@ function createResponse() {
 		},
 		end(chunk) {
 			if (chunk !== undefined) {
-				chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+				chunks.push(
+					Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk),
+				);
 			}
 			ended = true;
 			if (this._resolve) {
@@ -166,7 +168,10 @@ test("diary API supports login, create, edit, conflict detection, delete, and im
 		});
 		assert.equal(loginRes.statusCode, 200);
 		const setCookie = loginRes.getHeader("set-cookie");
-		assert.ok(typeof setCookie === "string" && setCookie.includes("diary-session="));
+		assert.ok(
+			typeof setCookie === "string" &&
+				setCookie.includes("diary-session="),
+		);
 		const cookieHeader = setCookie.split(";")[0];
 
 		// 5. Session check succeeds with cookie
@@ -290,5 +295,137 @@ test("diary API supports login, create, edit, conflict detection, delete, and im
 		);
 	} finally {
 		cleanup();
+	}
+});
+
+async function announcementClient(t) {
+	const { handler, cleanup } = setupHandler();
+	t.after(cleanup);
+	const headers = {
+		origin: "http://localhost:4321",
+		"content-type": "application/json",
+	};
+	const login = await callHandler(handler, {
+		method: "POST",
+		url: "/api/diary?action=login",
+		headers,
+		body: JSON.stringify({ password: TEST_PASSWORD }),
+	});
+	assert.equal(login.statusCode, 200);
+	const cookie = login.getHeader("set-cookie").split(";")[0];
+
+	return {
+		read: () =>
+			callHandler(handler, { url: "/api/diary?action=announcement" }),
+		feed: () => callHandler(handler, { url: "/api/diary" }),
+		save: (version, announcement, overrides) =>
+			callHandler(handler, {
+				method: "POST",
+				url: "/api/diary?action=save-announcement",
+				headers: { ...headers, cookie, ...overrides },
+				body: JSON.stringify({ version, announcement }),
+			}),
+	};
+}
+
+test("announcements are public, but only the same-site owner can publish", async (t) => {
+	const { read, save, feed } = await announcementClient(t);
+	const initial = await read();
+	assert.equal(initial.statusCode, 200);
+	assert.equal(initial.json().version, "initial");
+	assert.ok(initial.json().announcement.content.length > 0);
+	const before = (await feed()).json();
+
+	const draft = {
+		title: "新公告标题",
+		content: "这是更新后的侧边栏公告！\n第二行",
+		closable: true,
+		link: { enable: true, text: "关于我", url: "/about/", external: false },
+	};
+	assert.equal(
+		(await save("initial", draft, { cookie: "" })).statusCode,
+		401,
+	);
+	assert.equal(
+		(await save("initial", draft, { origin: "https://other.example" }))
+			.statusCode,
+		403,
+	);
+	const saved = await save("initial", draft);
+	assert.equal(saved.statusCode, 200);
+	assert.notEqual(saved.json().version, "initial");
+	assert.deepEqual(saved.json().announcement, draft);
+	assert.equal(
+		(await save("initial", { content: "旧版本提交" })).statusCode,
+		409,
+	);
+	assert.deepEqual((await read()).json(), saved.json());
+
+	const updated = await save(saved.json().version, {
+		content: "  只显示正文  ",
+		closable: false,
+		link: { enable: false, text: "未发布", url: "/draft" },
+	});
+	assert.equal(updated.statusCode, 200);
+	assert.notEqual(updated.json().version, saved.json().version);
+	assert.deepEqual((await read()).json().announcement, {
+		title: "",
+		content: "只显示正文",
+		closable: false,
+		link: { enable: false, text: "", url: "", external: false },
+	});
+	assert.deepEqual((await feed()).json(), before);
+});
+
+test("announcements validate fields and link targets before saving", async (t) => {
+	const { read, save } = await announcementClient(t);
+	const link = {
+		enable: true,
+		text: "详情",
+		url: "https://example.org/blog",
+		external: true,
+	};
+	for (const invalid of [
+		{ content: "  " },
+		{ content: "字".repeat(5001) },
+		{ title: "a".repeat(201) },
+		{ closable: "false" },
+		{ link: { ...link, text: "" } },
+		{ link: { ...link, enable: "false" } },
+		...[
+			"javascript:alert(1)",
+			"data:text/html,hi",
+			"//example.com",
+			"/\\example.com",
+			"/\n/example.com",
+			"https://",
+			"about/",
+		].map((url) => ({ link: { ...link, url } })),
+	]) {
+		const rejected = await save("initial", { content: "测试", ...invalid });
+		assert.equal(rejected.statusCode, 400);
+	}
+	assert.equal((await read()).json().version, "initial");
+	const result = await save("initial", { content: "测试", link });
+	assert.equal(result.statusCode, 200);
+	assert.deepEqual((await read()).json().announcement.link, link);
+});
+
+test("only one concurrent announcement write wins per version", async (t) => {
+	const { read, save } = await announcementClient(t);
+	for (let round = 0; round < 2; round++) {
+		const { version } = (await read()).json();
+		const writes = await Promise.all([
+			save(version, { content: "A" + round }),
+			save(version, { content: "B" + round }),
+		]);
+		assert.deepEqual(
+			writes.map((res) => res.statusCode).sort(),
+			[200, 409],
+		);
+		assert.deepEqual(
+			(await read()).json(),
+			writes.find((res) => res.statusCode === 200).json(),
+		);
 	}
 });

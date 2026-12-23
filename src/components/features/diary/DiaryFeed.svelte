@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 
-	import type { DiaryItem } from "../../../data/diary";
+	import { diaryApi, type DiaryItem } from "../../../data/diary";
 	import MomentCard from "./MomentCard.svelte";
 
 	const {
@@ -29,7 +29,7 @@
 			const request = new AbortController();
 			controller = request;
 			try {
-				const response = await fetch("/api/diary", {
+				const response = await fetch(diaryApi, {
 					cache: "no-store",
 					signal: request.signal,
 				});

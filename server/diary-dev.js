@@ -20,7 +20,7 @@ export function createLocalBlobStore(baseDir = path.resolve("cache/diary-dev")) 
 		return { filePath, metaPath: filePath + ".meta.json" };
 	}
 
-	async function read(pathname) {
+	function read(pathname) {
 		const { filePath, metaPath } = resolveFiles(pathname);
 		if (!fs.existsSync(filePath)) {
 			return null;
@@ -53,7 +53,8 @@ export function createLocalBlobStore(baseDir = path.resolve("cache/diary-dev")) 
 			if (!exists) {
 				throw new BlobPreconditionFailedError();
 			}
-			const existing = await read(pathname);
+			// Keep the version check and write in the same event-loop turn.
+			const existing = read(pathname);
 			if (!existing || existing.blob.etag !== options.ifMatch) {
 				throw new BlobPreconditionFailedError();
 			}

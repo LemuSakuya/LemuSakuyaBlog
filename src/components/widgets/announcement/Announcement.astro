@@ -1,104 +1,172 @@
 ---
 import { Icon } from "astro-icon/components";
 
-import { announcementConfig } from "../../../config";
+import { announcementConfig as config } from "../../../config";
 import I18nKey from "../../../i18n/i18nKey";
 import { i18n } from "../../../i18n/translation";
 import WidgetLayout from "../common/WidgetLayout.astro";
 
-const config = announcementConfig;
+const fallbackTitle = i18n(I18nKey.announcement);
 
 interface Props {
 	class?: string;
 	style?: string;
 }
-const className = Astro.props.class;
-const style = Astro.props.style;
+const { class: className, style } = Astro.props;
 ---
 
-<!-- 组件显示现在由sidebarLayoutConfig统一控制，无需检查config.enable -->
 <WidgetLayout
-	name={config.title || i18n(I18nKey.announcement)}
+	name={config.title || fallbackTitle}
 	id="announcement"
 	class={className}
 	style={style}
 >
-	<div>
-		<!-- 公告栏内容 -->
+	<span
+		slot="title"
+		data-announcement-title
+		data-default-title={fallbackTitle}
+		class="[overflow-wrap:anywhere]"
+	>
+		{config.title || fallbackTitle}
+	</span>
+	<div
+		data-announcement-content
+		class="text-neutral-600 dark:text-neutral-300 leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]"
+	>
+		{config.content}
+	</div>
+
+	<div class="flex items-center justify-between gap-3">
 		<div
-			class="text-neutral-600 dark:text-neutral-300 leading-relaxed mb-3"
+			class="min-w-0"
+			data-announcement-link
+			hidden={!config.link?.enable}
 		>
-			{config.content}
+			<a
+				href={config.link?.enable ? config.link.url : undefined}
+				target={config.link?.external ? "_blank" : "_self"}
+				rel={config.link?.external ? "noopener noreferrer" : undefined}
+				class="btn-regular mt-3 rounded-lg px-3 py-1.5 text-sm font-medium active:scale-95 transition-transform [overflow-wrap:anywhere]"
+				>{config.link?.text}</a
+			>
 		</div>
-
-		<!-- 可选链接和关闭按钮 -->
-		<div class="flex items-center justify-between gap-3">
-			<div>
-				{
-					config.link && config.link.enable !== false && (
-						<a
-							href={config.link.url}
-							target={config.link.external ? "_blank" : "_self"}
-							rel={
-								config.link.external
-									? "noopener noreferrer"
-									: undefined
-							}
-							class="btn-regular rounded-lg px-3 py-1.5 text-sm font-medium active:scale-95 transition-transform"
-						>
-							{config.link.text}
-						</a>
-					)
-				}
-			</div>
-
-			{
-				config.closable && (
-					<button
-						class="btn-regular rounded-lg h-8 w-8 text-sm hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
-						onclick="closeAnnouncement()"
-						aria-label={i18n(I18nKey.announcementClose)}
-					>
-						<Icon name="fa7-solid:xmark" class="text-sm" />
-					</button>
-				)
-			}
-		</div>
+		<button
+			type="button"
+			data-announcement-close
+			hidden={!config.closable}
+			class="btn-regular ml-auto mt-3 shrink-0 rounded-lg h-8 w-8 text-sm hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors"
+			onclick="closeAnnouncement()"
+			aria-label={i18n(I18nKey.announcementClose)}
+		>
+			<Icon name="fa7-solid:xmark" class="text-sm" />
+		</button>
 	</div>
 </WidgetLayout>
 
 <script>
-	function closeAnnouncement() {
-		// 通过data-id属性找到整个widget-layout元素
-		const widgetLayouts = document.querySelectorAll(
-			'widget-layout[data-id="announcement"]',
-		);
-		if (widgetLayouts.length > 0) {
-			widgetLayouts.forEach((widget) => {
-				// 隐藏整个widget-layout元素
-				(widget as HTMLElement).style.display = "none";
-			});
-			// 保存关闭状态到localStorage
-			localStorage.setItem("announcementClosed", "true");
+	import type { AnnouncementPayload } from "../../../data/announcement";
+	import { diaryApi } from "../../../data/diary";
+
+	const widgets = document.querySelectorAll<HTMLElement>(
+		'widget-layout[data-id="announcement"]',
+	);
+	const storageKey = "announcementClosedVersion";
+	let currentVersion = "initial";
+	let closedVersion: string | null = null;
+	let pending: AbortController | undefined;
+
+	try {
+		closedVersion = localStorage.getItem(storageKey);
+		if (
+			!closedVersion &&
+			localStorage.getItem("announcementClosed") === "true"
+		) {
+			closedVersion = "initial";
+		}
+	} catch {
+		// Private browsing may block storage. Dismissal still works on this page.
+	}
+
+	function updateVisibility() {
+		for (const widget of widgets) {
+			const close = widget.querySelector<HTMLButtonElement>(
+				"[data-announcement-close]",
+			);
+			widget.style.display =
+				closedVersion === currentVersion && close && !close.hidden
+					? "none"
+					: "";
 		}
 	}
 
-	// 页面加载时检查是否已关闭
-	document.addEventListener("DOMContentLoaded", function () {
-		const widgetLayouts = document.querySelectorAll(
-			'widget-layout[data-id="announcement"]',
-		);
-
-		if (
-			widgetLayouts.length > 0 &&
-			localStorage.getItem("announcementClosed") === "true"
-		) {
-			widgetLayouts.forEach((widget) => {
-				(widget as HTMLElement).style.display = "none";
-			});
+	window.closeAnnouncement = () => {
+		closedVersion = currentVersion;
+		updateVisibility();
+		try {
+			localStorage.setItem(storageKey, currentVersion);
+		} catch {
+			// In-memory only.
 		}
-	});
+	};
 
-	// 使公告栏函数全局可用
-	window.closeAnnouncement = closeAnnouncement;
+	function applyAnnouncement({ announcement, version }: AnnouncementPayload) {
+		if (!version || typeof announcement?.content !== "string") return;
+		currentVersion = version;
+		const { title, content, link, closable } = announcement;
+		for (const widget of widgets) {
+			const heading = widget.querySelector<HTMLElement>(
+				"[data-announcement-title]",
+			)!;
+			heading.textContent =
+				title || heading.dataset.defaultTitle || "公告";
+			widget.querySelector<HTMLElement>(
+				"[data-announcement-content]",
+			)!.textContent = content;
+			widget.querySelector<HTMLButtonElement>(
+				"[data-announcement-close]",
+			)!.hidden = !closable;
+			const slot = widget.querySelector<HTMLElement>(
+				"[data-announcement-link]",
+			)!;
+			const anchor = slot.querySelector("a")!;
+			slot.hidden = !link?.enable;
+			if (link?.enable) {
+				anchor.href = link.url;
+				anchor.textContent = link.text;
+				anchor.target = link.external ? "_blank" : "_self";
+				anchor.rel = link.external ? "noopener noreferrer" : "";
+			} else {
+				anchor.removeAttribute("href");
+				anchor.textContent = "";
+			}
+		}
+		updateVisibility();
+	}
+
+	async function refreshAnnouncement() {
+		if (!widgets.length || document.hidden) return;
+		pending?.abort();
+		const request = new AbortController();
+		pending = request;
+		try {
+			const response = await fetch(diaryApi + "?action=announcement", {
+				cache: "no-store",
+				signal: request.signal,
+			});
+			if (!response.ok) return;
+			const data: AnnouncementPayload = await response.json();
+			if (!request.signal.aborted) applyAnnouncement(data);
+		} catch {
+			// Keep the last rendered announcement, including the static fallback.
+		}
+	}
+
+	updateVisibility();
+	void refreshAnnouncement();
+	document.addEventListener("visibilitychange", refreshAnnouncement);
+	document.addEventListener("swup:page:view", refreshAnnouncement);
+	document.addEventListener("announcement:published", (event) => {
+		pending?.abort();
+		applyAnnouncement((event as CustomEvent<AnnouncementPayload>).detail);
+	});
 </script>

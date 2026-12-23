@@ -1,4 +1,5 @@
-﻿import type {
+﻿import announcementSeed from "./data/announcement-seed.json";
+import type {
 	AnnouncementConfig,
 	CommentConfig,
 	ExpressiveCodeConfig,
@@ -495,18 +496,8 @@ export const shareConfig: ShareConfig = {
 	enable: true, // 启用分享功能
 };
 
-export const announcementConfig: AnnouncementConfig = {
-	title: "LemuSakuya的个人博客网站堂堂登场", // 公告标题，填空使用i18n字符串Key.announcement
-	content:
-		"这一天终于来到了！！经过长期的策划以及愚蠢的大创项目策划书的拖延，我终于部署好了我的个人博客，真的很感谢Mizuki，用这么好的模版让我舒爽一整天！！！", // 公告内容
-	closable: true, // 允许用户关闭公告
-	link: {
-		enable: false, // 启用链接
-		text: "Learn More", // 链接文本
-		url: "/about/", // 链接 URL
-		external: false, // 内部链接
-	},
-};
+// 首次在线发布前以及接口不可用时，侧边栏与编辑室使用同一份初始公告。
+export const announcementConfig: AnnouncementConfig = announcementSeed;
 
 export const musicPlayerConfig: MusicPlayerConfig = {
 	enable: true, // 启用音乐播放器功能

@@ -6,12 +6,14 @@ import {
 } from "node:crypto";
 import { Readable } from "node:stream";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import announcementSeed from "../src/data/announcement-seed.json" with { type: "json" };
 import seed from "../src/data/diary-seed.json" with { type: "json" };
 
 const feedPath = "diary/published.json";
+const announcementPath = "diary/announcement.json";
 const sessionName = "__Host-diary-session";
 const imageName = /^[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
-const conflict = "另一個分頁已更新日記。請保留草稿，重新載入最新版本。";
+const conflict = "另一個分頁已更新內容。請保留草稿，重新載入最新版本。";
 
 class RequestError extends Error {
 	constructor(status, message) {
@@ -54,7 +56,7 @@ function json(res, status, value) {
 
 async function readBody(req, limit) {
 	if (Number(req.headers["content-length"]) > limit)
-		throw new RequestError(413, "檔案或日記太大。");
+		throw new RequestError(413, "檔案或內容太大。");
 	// Vercel may have parsed JSON or binary request bodies before invoking the function.
 	if (req.body !== undefined) {
 		const value = Buffer.isBuffer(req.body)
@@ -65,14 +67,14 @@ async function readBody(req, limit) {
 						: JSON.stringify(req.body),
 				);
 		if (value.length > limit)
-			throw new RequestError(413, "檔案或日記太大。");
+			throw new RequestError(413, "檔案或內容太大。");
 		return value;
 	}
 	const chunks = [];
 	let size = 0;
 	for await (const chunk of req) {
 		size += chunk.length;
-		if (size > limit) throw new RequestError(413, "檔案或日記太大。");
+		if (size > limit) throw new RequestError(413, "檔案或內容太大。");
 		chunks.push(chunk);
 	}
 	return Buffer.concat(chunks);
@@ -138,6 +140,43 @@ function entryFrom(input, id) {
 	};
 }
 
+function announcementLink(input = {}) {
+	if (
+		!input ||
+		typeof input !== "object" ||
+		Array.isArray(input) ||
+		(input.enable !== undefined && typeof input.enable !== "boolean") ||
+		(input.external !== undefined && typeof input.external !== "boolean")
+	)
+		throw new RequestError(400, "公告連結設定無效。");
+	// Disabled fields may still contain unsaved URLs. Keep them out of the public response.
+	if (!input.enable)
+		return { enable: false, text: "", url: "", external: false };
+	const text = textField(input.text, 80, true);
+	const url = textField(input.url, 2048, true);
+	const local = url.startsWith("/") && !url.startsWith("//");
+	const absolute = /^https?:\/\//i.test(url) && URL.canParse(url);
+	if (/[\\\s]/.test(url) || (!local && !absolute))
+		throw new RequestError(
+			400,
+			"公告連結必須是站內路徑（/ 開頭）或 HTTP/HTTPS 網址。",
+		);
+	return { enable: true, text, url, external: input.external === true };
+}
+
+function announcementFrom(input) {
+	if (!input || typeof input !== "object" || Array.isArray(input))
+		throw new RequestError(400, "缺少公告內容。");
+	if (input.closable !== undefined && typeof input.closable !== "boolean")
+		throw new RequestError(400, "公告關閉設定無效。");
+	return {
+		title: textField(input.title, 200),
+		content: textField(input.content, 5000, true),
+		closable: input.closable !== false,
+		link: announcementLink(input.link),
+	};
+}
+
 function detectImage(bytes) {
 	if (
 		bytes
@@ -174,12 +213,25 @@ export function diaryHandler({
 		if (!Array.isArray(entries)) throw Error("Invalid stored diary");
 		return { entries, version: result.blob.etag };
 	}
-	async function persistFeed(entries, currentVersion) {
-		const payload = JSON.stringify(entries);
+	async function announcement() {
+		const result = await read(announcementPath, {
+			access: "private",
+			useCache: false,
+		});
+		if (!result)
+			return { announcement: announcementSeed, version: "initial" };
+		const data = await new Response(result.stream).json();
+		return {
+			announcement: announcementFrom(data),
+			version: result.blob.etag,
+		};
+	}
+	async function persistJson(blobPath, data, currentVersion, refetch) {
+		const payload = JSON.stringify(data);
 		if (Buffer.byteLength(payload) > 3000000)
-			throw new RequestError(413, "日記資料已達儲存上限。");
+			throw new RequestError(413, "資料已達儲存上限。");
 		try {
-			return await write(feedPath, payload, {
+			return await write(blobPath, payload, {
 				access: "private",
 				contentType: "application/json",
 				addRandomSuffix: false,
@@ -191,7 +243,7 @@ export function diaryHandler({
 			if (
 				e instanceof BlobPreconditionFailedError ||
 				(currentVersion === "initial" &&
-					(await feed()).version !== "initial")
+					(await refetch()).version !== "initial")
 			)
 				throw new RequestError(409, conflict);
 			throw e;
@@ -228,6 +280,8 @@ export function diaryHandler({
 					return;
 				}
 				if (action === "feed") return json(res, 200, await feed());
+				if (action === "announcement")
+					return json(res, 200, await announcement());
 				throw new RequestError(404, "找不到此操作。");
 			}
 			if (req.method !== "POST") {
@@ -309,6 +363,22 @@ export function diaryHandler({
 				cookie(expires + "." + signature(key, expires), 8 * 3600);
 				return json(res, 200, { authenticated: true });
 			}
+			if (action === "save-announcement") {
+				const next = announcementFrom(body.announcement);
+				const current = await announcement();
+				if (current.version !== body.version)
+					throw new RequestError(409, conflict);
+				const saved = await persistJson(
+					announcementPath,
+					next,
+					current.version,
+					announcement,
+				);
+				return json(res, 200, {
+					announcement: next,
+					version: saved.etag,
+				});
+			}
 			if (action === "delete") {
 				const current = await feed();
 				if (current.version !== body.version)
@@ -318,10 +388,14 @@ export function diaryHandler({
 				const index = current.entries.findIndex(
 					(e) => e.id === body.id,
 				);
-				if (index < 0)
-					throw new RequestError(404, "找不到這篇日記。");
+				if (index < 0) throw new RequestError(404, "找不到這篇日記。");
 				const entries = current.entries.filter((_, i) => i !== index);
-				const saved = await persistFeed(entries, current.version);
+				const saved = await persistJson(
+					feedPath,
+					entries,
+					current.version,
+					feed,
+				);
 				return json(res, 200, {
 					entries,
 					version: saved.etag,
@@ -343,7 +417,12 @@ export function diaryHandler({
 			if (index < 0) entries.push(entry);
 			else entries[index] = entry;
 			entries.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-			const saved = await persistFeed(entries, current.version);
+			const saved = await persistJson(
+				feedPath,
+				entries,
+				current.version,
+				feed,
+			);
 			return json(res, 200, {
 				entries,
 				version: saved.etag,
@@ -356,7 +435,7 @@ export function diaryHandler({
 				error:
 					e instanceof RequestError
 						? e.message
-						: "日記服務暫時無法連線，請稍後再試。",
+						: "服務暫時無法連線，請稍後再試。",
 			});
 		}
 	};

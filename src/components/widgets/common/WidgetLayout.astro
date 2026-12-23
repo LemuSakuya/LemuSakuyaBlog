@@ -29,7 +29,7 @@ const className = Astro.props.class;
         before:w-1 before:h-4 before:rounded-md before:bg-[var(--primary)]
         before:absolute before:left-[-16px] before:top-[5.5px]"
 			>
-				{name}
+				<slot name="title">{name}</slot>
 				<slot name="title-icon" />
 			</div>
 		)
