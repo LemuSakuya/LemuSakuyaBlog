@@ -7,6 +7,12 @@
 	const { skill, labels, edit }: SkillCardProps = $props();
 	const month = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 7);
 	const stats = $derived(experience(skill, month));
+	const unrated = $derived(
+		skill.category === "ai" &&
+			!skill.startedAt &&
+			!skill.level &&
+			skill.progress === undefined,
+	);
 	const duration = $derived(
 		[
 			stats.months >= 12
@@ -41,10 +47,10 @@
 				>
 					{skill.name}
 				</h3>
-				<span
-					class="shrink-0 px-2 py-0.5 text-xs rounded-md bg-[var(--btn-regular-bg)] text-[var(--primary)] font-medium"
-					>{labels[stats.level]}</span
-				>
+				{#if !unrated}<span
+						class="shrink-0 px-2 py-0.5 text-xs rounded-md bg-[var(--btn-regular-bg)] text-[var(--primary)] font-medium"
+						>{labels[stats.level]}</span
+					>{/if}
 			</div>
 			{#if duration}<p class="text-xs text-50 mt-1">{duration}</p>{/if}
 		</div>
@@ -55,20 +61,21 @@
 	>
 		{skill.description}
 	</p>
-	<div
-		class="mt-3 w-full bg-[var(--btn-regular-bg)] rounded-full h-1.5"
-		role="meter"
-		aria-label={skill.name + " 熟練度"}
-		aria-valuenow={Math.round(stats.progress)}
-		aria-valuemin="0"
-		aria-valuemax="100"
-	>
-		<div
-			class="h-1.5 rounded-full transition-all duration-300"
-			style:width={stats.progress + "%"}
-			style:background-color={color}
-		></div>
-	</div>
+	{#if !unrated}<div
+			class="mt-3 w-full bg-[var(--btn-regular-bg)] rounded-full h-1.5"
+			role="meter"
+			aria-label={skill.name + " 熟練度"}
+			aria-valuenow={Math.round(stats.progress)}
+			aria-valuemin="0"
+			aria-valuemax="100"
+		>
+			<div
+				class="h-1.5 rounded-full transition-all duration-300"
+				style:width={stats.progress + "%"}
+				style:background-color={color}
+			></div>
+		</div>
+	{/if}
 	{#if edit}
 		<button
 			type="button"

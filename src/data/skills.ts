@@ -1,6 +1,8 @@
+import ai from "./ai-skills.json";
 import seed from "./skills-seed.json";
 
 export const skillCategories = [
+	"ai",
 	"frontend",
 	"backend",
 	"database",
@@ -42,7 +44,10 @@ export type Skill = SkillBase & {
 	endedAt?: string;
 };
 
-export const skillsData = seed as Skill[];
+export const skillsData = [
+	...ai.map((item) => ({ ...item, category: "ai", startedAt: "" })),
+	...seed,
+] as Skill[];
 
 export function experience(skill: Skill, currentMonth: string) {
 	const monthNumber = (value: string) => {

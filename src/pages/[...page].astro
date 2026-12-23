@@ -1,5 +1,6 @@
 ---
 import Pagination from "@components/control/Pagination.astro";
+import LivePosts from "@components/features/content/LivePosts.svelte";
 import CategoryBar from "@components/features/posts/CategoryBar.astro";
 import PostPage from "@components/features/posts/PostPage.astro";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
@@ -38,10 +39,19 @@ const len = page.data.length;
 
 <MainGridLayout title="全部文章">
 	{showCategoryBar && <CategoryBar />}
-	<PostPage page={page} />
-	<Pagination
-		class="mx-auto onload-animation"
-		page={page}
-		style={`animation-delay: calc(var(--content-delay) + ${len * 50}ms)`}
-	/>
+	<LivePosts
+		client:load
+		page={page.currentPage}
+		size={PAGE_SIZE}
+		built={page.data.map(
+			(entry) => entry.id + ":" + (entry.data.revision || ""),
+		)}
+	>
+		<PostPage page={page} />
+		<Pagination
+			class="mx-auto onload-animation"
+			page={page}
+			style={`animation-delay: calc(var(--content-delay) + ${len * 50}ms)`}
+		/>
+	</LivePosts>
 </MainGridLayout>

@@ -2,6 +2,8 @@
 import path from "node:path";
 
 import Comment from "@components/comment/index.astro";
+import EditLink from "@components/features/content/EditLink.astro";
+import LiveArticle from "@components/features/content/LiveArticle.svelte";
 import {
 	LastModified,
 	PostMeta,
@@ -206,6 +208,8 @@ const jsonLd = {
 	<script>
 		import("../../scripts/right-sidebar-layout.js");
 	</script>
+	{!isEncrypted && <LiveArticle client:load id={entry.id} revision={entry.data.revision}/>}
+	<div id="original-article">
 	<div
 		class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative mb-4"
 	>
@@ -227,6 +231,7 @@ const jsonLd = {
 				/>
 			</div>
 
+			{!isEncrypted && <div class="flex justify-start mb-3"><EditLink kind="articles" id={entry.id} /></div>}
 			<!-- word count and reading time -->
 			<div
 				class="flex flex-row text-black/30 dark:text-white/30 gap-5 mb-3 transition onload-animation"
@@ -391,4 +396,5 @@ const jsonLd = {
 			</div>
 		)
 	}
+</div>
 </MainGridLayout>

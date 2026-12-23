@@ -1,3 +1,5 @@
+import seed from "./online/projects.json";
+
 // Project data configuration file
 // Used to manage data for the project display page
 
@@ -19,23 +21,7 @@ export interface Project {
 	showImage?: boolean;
 }
 
-export const projectsData: Project[] = [
-	{
-		id: "deepbinddta-preview",
-		title: "DeepBindDTA Preview",
-		description:
-			"A web preview platform for DeepBindDTA, focused on drug-target affinity inference, model experimentation, and result visualization.",
-		image: "",
-		category: "software",
-		techStack: ["Python", "PyTorch", "FastAPI", "React"],
-		status: "in-progress",
-		sourceCode: "https://github.com/LemuSakuya/DeepBindDTA--Preview-",
-		startDate: "2026-04-01",
-		featured: true,
-		tags: ["AI", "Bioinformatics", "DTA", "Deep Learning"],
-		showImage: false,
-	},
-];
+export const projectsData = seed as Project[];
 
 // Get project statistics
 export const getProjectStats = () => {

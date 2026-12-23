@@ -2,10 +2,13 @@ import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 import { defineCollection } from "astro:content";
 
+import { onlinePosts } from "./utils/online-loader";
+
 const postsCollection = defineCollection({
-	loader: glob({ pattern: "**/*.{md,mdx}", base: "./src/content/posts" }),
+	loader: onlinePosts,
 	schema: z.object({
 		title: z.string(),
+		revision: z.string().optional(),
 		published: z.date(),
 		updated: z.date().optional(),
 		draft: z.boolean().optional().default(false),

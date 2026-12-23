@@ -1,4 +1,6 @@
 ---
+import EditLink from "@components/features/content/EditLink.astro";
+import LivePosts from "@components/features/content/LivePosts.svelte";
 import PostCard from "@components/features/posts/PostCard.astro";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
 import { getLibraries } from "@utils/knowledge";
@@ -15,24 +17,35 @@ const { name, entries } = Astro.props;
 ---
 
 <MainGridLayout title={name + " · 知識庫"}>
-	<div class="card-base px-6 py-5 mb-4">
-		<a
-			href="/knowledge/"
-			class="inline-flex items-center gap-1 text-sm text-[var(--primary)]"
-		>
-			<Icon
-				is:inline
-				name="material-symbols:arrow-back-rounded"
-			/>全部知識庫
-		</a>
-		<div class="flex items-center gap-3 flex-wrap mt-2">
-			<h1 class="text-2xl font-bold text-90">{name}</h1>
-			<span class="text-sm text-black/65 dark:text-white/65"
-				>{entries.length} 篇文章</span
+	<div class="flex justify-end mb-3">
+		<EditLink kind="articles" category={name} />
+	</div>
+	<LivePosts
+		client:load
+		category={name}
+		built={entries.map(
+			(entry) => entry.id + ":" + (entry.data.revision || ""),
+		)}
+	>
+		<div class="card-base px-6 py-5 mb-4">
+			<a
+				href="/knowledge/"
+				class="inline-flex items-center gap-1 text-sm text-[var(--primary)]"
 			>
+				<Icon
+					is:inline
+					name="material-symbols:arrow-back-rounded"
+				/>全部知識庫
+			</a>
+			<div class="flex items-center gap-3 flex-wrap mt-2">
+				<h1 class="text-2xl font-bold text-90">{name}</h1>
+				<span class="text-sm text-black/65 dark:text-white/65"
+					>{entries.length} 篇文章</span
+				>
+			</div>
 		</div>
-	</div>
-	<div class="space-y-4" id="library-posts">
-		{entries.map((entry) => <PostCard entry={entry} />)}
-	</div>
+		<div class="space-y-4" id="library-posts">
+			{entries.map((entry) => <PostCard entry={entry} />)}
+		</div>
+	</LivePosts>
 </MainGridLayout>

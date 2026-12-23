@@ -1,2 +1,2 @@
-export { default as ProjectCard } from "./ProjectCard.astro";
+export { default as ProjectCard } from "./ProjectCard.svelte";
 export * from "./types";

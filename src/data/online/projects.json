@@ -1,0 +1,26 @@
+[
+	{
+		"title": "DeepBindDTA Preview",
+		"description": "A web preview platform for DeepBindDTA, focused on drug-target affinity inference, model experimentation, and result visualization.",
+		"startDate": "2026-04-01",
+		"featured": true,
+		"category": "software",
+		"status": "in-progress",
+		"techStack": [
+			"Python",
+			"PyTorch",
+			"FastAPI",
+			"React"
+		],
+		"tags": [
+			"AI",
+			"Bioinformatics",
+			"DTA",
+			"Deep Learning"
+		],
+		"image": "",
+		"showImage": false,
+		"sourceCode": "https://github.com/LemuSakuya/DeepBindDTA--Preview-",
+		"id": "deepbinddta-preview"
+	}
+]

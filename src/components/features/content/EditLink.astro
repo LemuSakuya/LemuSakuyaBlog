@@ -1,0 +1,28 @@
+---
+import { Icon } from "astro-icon/components";
+
+import type { Kind } from "../../../data/content";
+
+interface Props {
+	kind: Kind;
+	id?: string;
+	category?: string;
+}
+const { kind, id, category } = Astro.props;
+const query = new URLSearchParams({ kind });
+if (id) {
+	query.set("id", id);
+}
+if (category) {
+	query.set("category", category);
+}
+---
+
+<a
+	class="btn-regular inline-flex items-center gap-1.5 py-2 px-3.5 rounded-xl font-medium text-sm shrink-0"
+	data-no-swup
+	href={"/manage/?" + query}
+>
+	<Icon is:inline name="material-symbols:edit-outline" class="text-lg" />
+	編輯{{ articles: "文章", projects: "專案", timeline: "時間線" }[kind]}
+</a>

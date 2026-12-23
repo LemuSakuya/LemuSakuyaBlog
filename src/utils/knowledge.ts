@@ -12,7 +12,7 @@ export async function getLibraries() {
 		}
 		groups.get(name)!.push(post);
 	}
-	const slugs = new Set<string>();
+	const slugs = new Set<string>(["read"]);
 	return Array.from(groups, ([name, entries]) => {
 		const base =
 			name

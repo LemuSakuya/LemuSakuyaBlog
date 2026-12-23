@@ -1,0 +1,44 @@
+[
+	{
+		"id": "pytorch",
+		"name": "PyTorch",
+		"description": "以張量與自動微分建立神經網路，訓練模型並分析預測結果。",
+		"icon": "simple-icons:pytorch",
+		"color": "#EE4C2C"
+	},
+	{
+		"id": "huggingface",
+		"name": "Hugging Face Transformers",
+		"description": "使用預訓練模型處理文字與影像，從分詞、微調到推論。",
+		"icon": "simple-icons:huggingface",
+		"color": "#DB9908"
+	},
+	{
+		"id": "scikitlearn",
+		"name": "scikit-learn",
+		"description": "建立分類、回歸與分群模型，用交叉驗證比較不同方法。",
+		"icon": "simple-icons:scikitlearn",
+		"color": "#E58A21"
+	},
+	{
+		"id": "opencv",
+		"name": "OpenCV",
+		"description": "處理相機畫面，進行影像校正、特徵提取與物件追蹤。",
+		"icon": "simple-icons:opencv",
+		"color": "#5185E1"
+	},
+	{
+		"id": "tensorflow",
+		"name": "TensorFlow",
+		"description": "透過 Keras 組合網路層，訓練、評估與匯出深度學習模型。",
+		"icon": "simple-icons:tensorflow",
+		"color": "#FF8300"
+	},
+	{
+		"id": "onnx",
+		"name": "ONNX",
+		"description": "在不同框架之間轉換模型，核對部署前後的推論輸出。",
+		"icon": "simple-icons:onnx",
+		"color": "#6087AA"
+	}
+]

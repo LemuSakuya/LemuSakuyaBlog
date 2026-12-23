@@ -3,6 +3,9 @@
 	import { i18n } from "@i18n/translation";
 	import { onMount } from "svelte";
 
+	import { articleUrl, type Catalog } from "../../../data/content";
+	import { liveData } from "../../../data/public-content";
+
 	export let tags: string[];
 	export let categories: string[];
 	export let sortedPosts: Post[] = [];
@@ -42,8 +45,18 @@
 		return tagList.map((t) => `#${t}`).join(" ");
 	}
 
-	onMount(async () => {
-		let filteredPosts: Post[] = sortedPosts;
+	onMount(() => show(sortedPosts));
+	liveData<Catalog>("articles", ({ items }) =>
+		show(
+			items.map((i) => ({
+				id: i.id,
+				url: articleUrl(i),
+				data: { ...i, published: new Date(i.published) },
+			})),
+		),
+	);
+	function show(posts: Post[]) {
+		let filteredPosts: Post[] = posts;
 
 		if (tags.length > 0) {
 			filteredPosts = filteredPosts.filter(
@@ -93,7 +106,7 @@
 		groupedPostsArray.sort((a, b) => b.year - a.year);
 
 		groups = groupedPostsArray;
-	});
+	}
 </script>
 
 <div class="card-base px-8 py-6">

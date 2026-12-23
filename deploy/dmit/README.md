@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Cloudflare Tunnel | lemublog-dmit-prod | 两个已代理的网站 CNAME 连接 DMIT 的出站隧道。其他 Host 返回 404 |
 | lemublog-web | 127.0.0.1:18580 | 独立 Nginx。只暴露 current/public 和 /api/diary |
-| lemublog | 127.0.0.1:18581 | 站主认证、日记、公告、技能、点赞及上传图片。只允许访问本机网络 |
+| lemublog | 127.0.0.1:18581 | 站主认证、日记、公告、文章、专案、时间线、技能、点赞及上传图片。只允许访问本机网络 |
 | lemublog-tunnel | 127.0.0.1:18582 | 隧道健康检查与指标 |
 | 当前版本 | /srv/lemublog/current | 指向一个 release 目录，包含 public、server.mjs 和 REVISION |
 | 持久数据 | /var/lib/lemublog/blog.sqlite | 首次启动从 /opt/lemublog/seed 导入公开内容，此后独立保存 |
@@ -29,11 +29,27 @@ Node 和 cloudflared 的独立可执行文件位于 /opt/lemublog，更新时单
 
 ## 日记、知识库与技能展示
 
-首页和 `/diary/` 显示同一份日记。`/knowledge/` 在构建时按已发布文章的分类生成知识库，各分类页链接到原文。完整的文章列表在 `/posts/`，原来的数字分页地址仍然有效。
+首页和 `/diary/` 显示同一份日记。`/knowledge/` 按已发布文章分类，加载时获取最新文章列表，各分类页链接到原文。完整的文章列表在 `/posts/`，原来的数字分页地址仍然有效。
 
 在 [技能展示](https://lemusakuya.com/skills/) 选择「編輯技能」，用站长密码登录后可新增、修改或删除。学习时间按开始、结束月份计算，留空结束月份表示持续至今。等级和熟练度可以分别手动设置，选择「自動」或清空百分比即可恢复自动计算。
 
 首次保存前读取 `src/data/skills-seed.json`。保存后使用正式站 SQLite 中的 `profile/skills.json`，随整库备份，后续发布不会覆盖。读取使用 `GET /api/diary?action=skills`，写入使用 `save-skill` 和 `delete-skill`，要求有效的站长会话和当前版本。遇到版本冲突时，请保留未保存的修改，重新载入最新数据后再编辑。
+
+技能的「人工智慧」分类包含六项预设，选用本地 Simple Icons 图示。首次读取旧版技能列表时只补缺少的项目，保留已有记录和熟练度。下一次保存会记住更新后的完整列表，删除的预设不会自动补回。未填写的人工智慧技能不显示推测的学习时长或等级。
+
+## 知识库、专案和时间线
+
+打开 [站主编辑室](https://lemusakuya.com/manage/)，也可以从知识库、文章、专案展示和时间线页面点「編輯」。使用原站长密码登录，选择已有内容或点击「新增」，修改后按「儲存並發布」。删除需要二次确认。不同标签页同时修改同一类内容时，旧版本提交会被拒绝。重新载入前请先复制未保存的修改。
+
+知识库支持输入新主题、标签、Markdown、代码块与数学公式。在线编辑器不执行 MDX、原始 HTML 或 Astro 自定义指令，含特殊语法的旧文章请先预览。草稿和加密文章继续由源码维护。新文章即时地址为 `/knowledge/read/?id=…`，月度构建后也有普通文章地址，原地址继续可用。公开页用 JavaScript 加载更新。旧版静态 HTML、RSS、站点地图和部分侧栏统计在下次同步构建后更新，旧文的源码和 Git 历史仍会保留。请勿将线上删除当作敏感信息清除。
+
+线上文章保留独立的修改记录和删除标记，优先于同 ID 的 Markdown 源文件。专案和时间线各保存完整列表。数据写入正式站 SQLite 的 `content/` 命名空间，并随现有整库备份保存。读写仍经过同源的 `/api/diary`，所有写操作要求有效站主会话与版本号。构建生成的 `cache/article-source.json` 只包含公开文章的正文和已发布元数据，供服务端打包加载，不放入静态目录。
+
+### 每月回传 GitHub
+
+[Monthly published content](https://github.com/LemuSakuya/LemuSakuyaBlog/actions/workflows/monthly-content.yml) 在每月 1 日北京时间 08:17 计划执行，也可在 main 手动运行。任务从正式域名读取 `action=content-export`，检查来源标识和数据结构，仅在内容变化时提交 `src/data/online/` 内的 articles.json、projects.json 和 timeline.json，然后触发已有构建发布流程。推送遇到并行提交会安全失败，可在核对 main 后重跑。任务使用 GitHub 内置令牌，不需要站长密码或数据库访问权限。公开仓库长期无活动时请检查定时工作流是否仍然启用。
+
+月同步只覆盖上述三类已发布内容。日记、公告、技能、上传图片二进制、点赞和登录信息不在导出范围内。图片只保留文章或专案引用的 URL。它不能替代 SQLite 备份。若需提前刷新静态页，可手动运行月同步。有新提交但构建失败时，直接重跑 Build and Check。
 
 ## 点赞计数
 
@@ -49,7 +65,7 @@ curl -fsS 'https://lemusakuya.com/api/diary?action=likes'
 
 ## 修改站长密码
 
-正式站日记、公告、技能展示共用 DMIT 上 `/etc/lemublog/editor.env` 的 `DIARY_ADMIN_PASSWORD`。在 Mac 仓库根目录运行以下命令。SSH 别名 DMIT_America 需要能登录。按提示输入两次新密码，输入不回显。使用 24 到 128 位大小写字母、数字、短横线或下划线。
+正式站日记、公告、文章、专案、时间线和技能展示共用 DMIT 上 `/etc/lemublog/editor.env` 的 `DIARY_ADMIN_PASSWORD`。在 Mac 仓库根目录运行以下命令。SSH 别名 DMIT_America 需要能登录。按提示输入两次新密码，输入不回显。使用 24 到 128 位大小写字母、数字、短横线或下划线。
 
 ```sh
 ./deploy/dmit/password.sh

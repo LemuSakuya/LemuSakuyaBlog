@@ -1,2 +1,2 @@
-export { default as TimelineCard } from "./TimelineCard.astro";
+export { default as TimelineCard } from "./TimelineCard.svelte";
 export * from "./types";

@@ -1,0 +1,52 @@
+name: Monthly published content
+
+on:
+  schedule:
+    # First day of each month at 08:17 in China
+    - cron: "17 0 1 * *"
+  workflow_dispatch:
+
+concurrency:
+  group: monthly-published-content
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    if: github.repository == 'LemuSakuya/LemuSakuyaBlog' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Fetch and validate public changes
+        run: node scripts/export-online.mjs
+      - name: Commit only changed content and refresh the static site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git add -- src/data/online/{articles,projects,timeline}.json
+          if git diff --cached --quiet; then
+            echo "Already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "content: sync published blog changes"
+          gh auth setup-git
+          git push origin HEAD:main
+          # Push events from GITHUB_TOKEN do not start the build on their own.
+          gh workflow run build.yml --ref main

@@ -374,6 +374,8 @@
 		</div>
 		<div class="flex items-center gap-2">
 			<a
+				href="/manage/" data-no-swup class="btn-regular h-9 px-3.5 rounded-lg text-sm font-medium inline-flex items-center">文章、專案與時間線</a>
+			<a
 				href="/diary/"
 				data-no-swup
 				class="btn-regular h-9 px-3.5 rounded-lg text-sm font-medium inline-flex items-center gap-1"

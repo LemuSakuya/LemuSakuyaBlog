@@ -1,9 +1,10 @@
 ---
-import { FilterTabs } from "@components/atoms/filter-tabs";
+import EditLink from "@components/features/content/EditLink.astro";
+import Showcase from "@components/features/content/Showcase.svelte";
 import { PageHeader } from "@components/features/page-header";
-import { ProjectCard } from "@components/features/projects";
+import { icons as mdi } from "@iconify-json/mdi";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
-import { Icon } from "astro-icon/components";
+import { materialIcons } from "@utils/bundled-icons";
 
 import { siteConfig } from "../config";
 import { UNCATEGORIZED } from "../constants/constants";
@@ -15,9 +16,7 @@ if (!siteConfig.featurePages.projects) {
 	return Astro.redirect("/404/");
 }
 
-const categories = [
-	...new Set(projectsData.map((project) => project.category)),
-];
+const categories = ["web", "mobile", "desktop", "software", "other"];
 
 const getCategoryText = (category: string) => {
 	switch (category) {
@@ -60,62 +59,57 @@ const filterTabs = [
 		value: "all",
 		label: i18n(I18nKey.friendsFilterAll),
 		icon: "material-symbols:apps",
-		count: projectsData.length,
 	},
 	...categories.map((category) => ({
 		value: category,
 		label: getCategoryText(category),
 		icon: getCategoryIcon(category),
-		count: projectsData.filter((p) => p.category === category).length,
 	})),
 ];
 
 const title = i18n(I18nKey.projects);
 const subtitle = i18n(I18nKey.projectsSubtitle);
+const icons = {
+	...materialIcons([
+		"apps",
+		"school",
+		"work",
+		"code",
+		"terminal",
+		"emoji-events",
+		"event",
+		"star-rounded",
+		"check-circle",
+		"calendar-month-outline",
+		"schedule-outline",
+		"location-on-outline",
+		"verified",
+		"open-in-new",
+		"language",
+		"description",
+		"smartphone",
+		"desktop-windows",
+		"widgets",
+	]),
+	"mdi:github": { width: 24, height: 24, ...mdi.icons.github },
+};
 ---
 
 <MainGridLayout title={title} description={subtitle}>
 	<script>
 		import("../scripts/right-sidebar-layout.js");
-		import { loadIconify } from "../utils/icon-loader";
-
-		loadIconify().catch((error) => {
-			console.error("Failed to load Iconify:", error);
-		});
 	</script>
-
-	<script is:inline src="/js/filter-tabs-handler.js"></script>
-
-	<div
-		class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32"
-	>
-		<div class="card-base z-10 px-6 sm:px-9 py-6 relative w-full">
+	<section class="card-base px-5 sm:px-9 py-6 relative w-full">
+		<header class="flex flex-wrap justify-between items-start gap-x-2 mb-4">
 			<PageHeader title={title} subtitle={subtitle} />
-
-			<div class="mb-8">
-				<FilterTabs tabs={filterTabs} dataAttr="category" />
-			</div>
-
-			<div
-				id="projects-grid"
-				class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start"
-			>
-				{
-					projectsData.map((project) => (
-						<ProjectCard project={project} maxTechStack={4} />
-					))
-				}
-			</div>
-
-			<div id="no-results" class="hidden text-center py-16">
-				<Icon
-					name="material-symbols:search-off-rounded"
-					class="text-6xl text-black/15 dark:text-white/15 mb-4"
-				/>
-				<p class="text-black/40 dark:text-white/40 text-lg">
-					No matching projects
-				</p>
-			</div>
-		</div>
-	</div>
+			<EditLink kind="projects" />
+		</header>
+		<Showcase
+			client:load
+			kind="projects"
+			initial={projectsData}
+			tabs={filterTabs}
+			{icons}
+		/>
+	</section>
 </MainGridLayout>

@@ -1,14 +1,39 @@
 ---
 import SkillBoard from "@components/features/skills/SkillBoard.svelte";
+import { icons as brands } from "@iconify-json/simple-icons";
 import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { materialIcons } from "@utils/bundled-icons";
 
 import { siteConfig } from "../config";
+import ai from "../data/ai-skills.json";
 import Key from "../i18n/i18nKey";
 import { i18n } from "../i18n/translation";
 
-if (!siteConfig.featurePages.skills) {return Astro.redirect("/404/");}
+if (!siteConfig.featurePages.skills) {
+	return Astro.redirect("/404/");
+}
 
+const bundled = {
+	...Object.fromEntries(
+		ai.map(({ icon }) => [
+			icon,
+			{ width: 24, height: 24, ...brands.icons[icon.split(":")[1]] },
+		]),
+	),
+	...materialIcons([
+		"neurology",
+		"apps",
+		"web",
+		"dns",
+		"storage",
+		"build",
+		"widgets",
+		"edit-outline",
+		"add-rounded",
+	]),
+};
 const labels = {
+	ai: "人工智慧",
 	title: i18n(Key.skills),
 	subtitle: i18n(Key.skillsSubtitle),
 	all: i18n(Key.friendsFilterAll),
@@ -31,5 +56,5 @@ const labels = {
 	<script>
 		import("../scripts/right-sidebar-layout.js");
 	</script>
-	<SkillBoard client:load {labels} />
+	<SkillBoard client:load {labels} {bundled} />
 </MainGridLayout>

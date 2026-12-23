@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Icon from "@iconify/svelte";
+	import Icon, { addIcon, type IconifyIcon } from "@iconify/svelte";
 	import { onMount, tick } from "svelte";
 
 	import { api, ApiError } from "../../../data/editor-api";
@@ -12,9 +12,19 @@
 	} from "../../../data/skills";
 	import SkillCard from "./SkillCard.svelte";
 
-	const { labels }: { labels: Record<string, string> } = $props();
+	const {
+		labels,
+		bundled,
+	}: {
+		labels: Record<string, string>;
+		bundled: Record<string, IconifyIcon>;
+	} = $props();
+	for (const [name, data] of Object.entries(bundled)) {
+		addIcon(name, data);
+	}
 	const icons = {
 		all: "apps",
+		ai: "neurology",
 		frontend: "web",
 		backend: "dns",
 		database: "storage",
@@ -52,6 +62,7 @@
 	const counts = $derived.by(() => {
 		const sum = {
 			all: items.length,
+			ai: 0,
 			frontend: 0,
 			backend: 0,
 			database: 0,

@@ -6,6 +6,8 @@
 	import { url } from "@utils/url-utils";
 	import { onDestroy, onMount } from "svelte";
 
+	import { type Article, articleUrl } from "@/data/content";
+	import { api } from "@/data/editor-api";
 	import type { SearchResult } from "@/global";
 
 	let keywordDesktop = $state("");
@@ -97,6 +99,7 @@
 	};
 
 	const closeSearchPanel = (): void => {
+		searchVersion++;
 		const panel = document.getElementById("search-panel");
 		if (panel) {
 			panel.classList.add("float-panel-closed");
@@ -149,10 +152,12 @@
 		goToGoogle(keyword);
 	};
 
+	let searchVersion = 0;
 	const search = async (
 		keyword: string,
 		isDesktop: boolean,
 	): Promise<void> => {
+		const version = ++searchVersion;
 		if (!keyword) {
 			setPanelVisibility(false, isDesktop);
 			result = [];
@@ -170,10 +175,40 @@
 		try {
 			let searchResults: SearchResult[] = [];
 			if (import.meta.env.PROD && pagefindLoaded && window.pagefind) {
+				const live: Promise<{
+					matches: Article[];
+					replaced: string[];
+				} | null> = api(
+					"article-search&q=" + encodeURIComponent(keyword),
+				).catch(() => null);
 				const response = await window.pagefind.search(keyword);
 				searchResults = await Promise.all(
 					response.results.map((item) => item.data()),
 				);
+				const edits = await live;
+				if (edits?.replaced?.length) {
+					const replaced = new Set(edits.replaced);
+					searchResults = [
+						...edits.matches.map((item) => ({
+							url: articleUrl(item),
+							meta: { title: item.title },
+							excerpt: (item.description || item.category)
+								.slice(0, 160)
+								.replaceAll("&", "&amp;")
+								.replaceAll("<", "&lt;")
+								.replaceAll(">", "&gt;"),
+						})),
+						...searchResults.filter(
+							(item) =>
+								!replaced.has(
+									decodeURI(
+										new URL(item.url, location.href)
+											.pathname,
+									),
+								),
+						),
+					];
+				}
 			} else if (import.meta.env.DEV) {
 				searchResults = fakeResult;
 			} else {
@@ -181,6 +216,9 @@
 				console.error(
 					"Pagefind is not available in production environment.",
 				);
+			}
+			if (version !== searchVersion || searchMode !== "site") {
+				return;
 			}
 			result = searchResults;
 			setPanelVisibility(result.length > 0, isDesktop);

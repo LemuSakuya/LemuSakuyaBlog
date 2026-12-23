@@ -1,0 +1,12 @@
+---
+import "@/styles/markdown.css";
+import "katex/dist/katex.min.css";
+
+import ContentEditor from "@components/features/content/ContentEditor.svelte";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+---
+
+<MainGridLayout title="站主編輯室">
+	<meta slot="head" name="robots" content="noindex,nofollow" />
+	<ContentEditor client:load />
+</MainGridLayout>

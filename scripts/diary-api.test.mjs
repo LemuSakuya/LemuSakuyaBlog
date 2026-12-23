@@ -450,7 +450,11 @@ test("skills reuse owner sessions, reject anonymous writes and protect concurren
 			body: JSON.stringify(data),
 		});
 	const initial = await read();
-	assert.equal(initial.skills.length, 55);
+	assert.equal(initial.skills.length, 61);
+	assert.equal(
+		initial.skills.filter((item) => item.category === "ai").length,
+		6,
+	);
 	const skill = {
 		...initial.skills[0],
 		name: "新技能",
@@ -541,4 +545,259 @@ test("skills reuse owner sessions, reject anonymous writes and protect concurren
 	assert.equal(removed.statusCode, 200);
 	assert.equal((await read()).skills.length, initial.skills.length);
 	assert.equal((await read()).skills[0].id, skill.id);
+});
+
+test("articles, projects and timeline share authentication and reject stale or malformed edits", async (t) => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "online-content-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	const store = createLocalBlobStore(dir);
+	const articleSource = () => [
+		{
+			id: "notes/example",
+			title: "Original",
+			category: "Examples",
+			published: "2025-01-01",
+			tags: [],
+			content: "Original Markdown",
+			url: "/posts/notes/example/",
+		},
+		{
+			id: "locked",
+			title: "Locked",
+			locked: true,
+			published: "2024-01-01",
+		},
+	];
+	const makeHandler = () =>
+		diaryHandler({
+			...store,
+			articleSource,
+			ownerKey: () => TEST_PASSWORD,
+			secureCookie: false,
+		});
+	let handler = makeHandler();
+	const get = (action, cookie = "") =>
+		callHandler(handler, {
+			url: "/api/diary?action=" + action,
+			headers: { cookie },
+		});
+	const post = (
+		action,
+		body,
+		cookie = "",
+		origin = "https://localhost:4321",
+	) =>
+		callHandler(handler, {
+			method: "POST",
+			url: "/api/diary?action=" + action,
+			body: JSON.stringify(body),
+			headers: { cookie, origin, "content-type": "application/json" },
+		});
+	const cookie = (await post("login", { password: TEST_PASSWORD }))
+		.getHeader("set-cookie")
+		.split(";")[0];
+	assert.equal(
+		(await get("article-source&id=notes%2Fexample")).statusCode,
+		401,
+	);
+	assert.equal(
+		(await get("article-source&id=locked", cookie)).statusCode,
+		404,
+	);
+	assert.equal(
+		(await get("article-source&id=notes%2Fexample", cookie)).json().item
+			.content,
+		"Original Markdown",
+	);
+	assert.equal((await get("articles")).json().items[0].content, undefined);
+	const data = {
+		articles: {
+			title: "Note",
+			category: "Math",
+			tags: ["one"],
+			published: "2026-02-28",
+			content: "  # New\n\n    code\n",
+		},
+		projects: {
+			title: "Project",
+			category: "software",
+			status: "planned",
+			startDate: "2026-05-01",
+		},
+		timeline: {
+			title: "Event",
+			type: "work",
+			startDate: "2026-03-01",
+			links: [
+				{ name: "Site", url: "https://example.org", type: "website" },
+			],
+		},
+	};
+	const invalid = {
+		articles: [
+			{ published: "2025-02-29" },
+			{ content: " " },
+			{ title: "</script>" },
+		],
+		projects: [
+			{ sourceCode: "javascript:alert(1)" },
+			{ image: "//evil.example" },
+			{ endDate: "2020-01-01" },
+		],
+		timeline: [
+			{ links: [{ name: "x", url: "/\\example.org", type: "website" }] },
+			{ color: "url(x)" },
+			{ type: "bad" },
+		],
+	};
+	for (const [kind, item] of Object.entries(data)) {
+		const { version } = (await get(kind)).json();
+		const body = { version, item };
+		const save = "save-" + kind,
+			remove = "delete-" + kind;
+		assert.equal((await post(save, body)).statusCode, 401);
+		assert.equal((await post(remove, body)).statusCode, 401);
+		assert.equal(
+			(await post(save, body, cookie, "https://evil.example")).statusCode,
+			403,
+		);
+		assert.equal((await post(remove, { version }, cookie)).statusCode, 404);
+		assert.equal(
+			(await post(save, { ...body, id: "locked" }, cookie)).statusCode,
+			404,
+		);
+		for (const change of invalid[kind]) {
+			assert.equal(
+				(
+					await post(
+						save,
+						{ version, item: { ...item, ...change } },
+						cookie,
+					)
+				).statusCode,
+				400,
+			);
+		}
+		const adds = await Promise.all([
+			post(save, body, cookie),
+			post(save, body, cookie),
+		]);
+		assert.deepEqual(adds.map((r) => r.statusCode).sort(), [200, 409]);
+		const created = adds.find((r) => r.statusCode === 200).json();
+		handler = makeHandler();
+		const read = async () =>
+			(await get(kind))
+				.json()
+				.items.find((entry) => entry.id === created.id);
+		assert.equal((await read()).title, item.title);
+		const edited = await post(
+			save,
+			{ ...created, item: { ...item, title: "Updated" } },
+			cookie,
+		);
+		assert.equal(edited.statusCode, 200);
+		assert.equal((await read()).title, "Updated");
+		if (kind === "articles") {
+			const article = (await get("article&id=" + created.id)).json().item;
+			assert.equal(article.content, item.content);
+			assert.equal(
+				(
+					await get(
+						"article&id=" +
+							created.id +
+							"&revision=" +
+							article.revision,
+					)
+				).json().unchanged,
+				true,
+			);
+		}
+		assert.equal((await post(remove, created, cookie)).statusCode, 409);
+		assert.equal(
+			(await post(remove, edited.json(), cookie)).statusCode,
+			200,
+		);
+		assert.equal(await read(), undefined);
+	}
+	const { version } = (await get("articles")).json();
+	const changed = await post(
+		"save-articles",
+		{ version, id: "notes/example", item: data.articles },
+		cookie,
+	);
+	assert.equal(changed.statusCode, 200);
+	assert.equal(
+		(await get("article-search&q=code")).json().matches[0].id,
+		"notes/example",
+	);
+	assert.equal(
+		(await get("article&id=notes%2Fexample")).json().item.url,
+		"/posts/notes/example/",
+	);
+	assert.equal(
+		(await post("delete-articles", changed.json(), cookie)).statusCode,
+		200,
+	);
+	handler = makeHandler();
+	assert.equal((await get("article&id=notes%2Fexample")).statusCode, 404);
+	const exported = (await get("content-export")).json();
+	assert.deepEqual(Object.keys(exported).sort(), [
+		"articles",
+		"projects",
+		"timeline",
+	]);
+	assert.ok(
+		exported.articles.some((i) => i.id === "notes/example" && i.deleted),
+	);
+	assert.ok(exported.articles.every((i) => !i.content && i.id !== "locked"));
+});
+
+test("adding AI to a previously edited profile respects customizations and later removals", async (t) => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "skills-upgrade-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	const store = createLocalBlobStore(dir);
+	await store.write(
+		"profile/skills.json",
+		JSON.stringify([
+			{ id: "my-pt", name: "PyTorch", description: "custom" },
+		]),
+	);
+	const handler = diaryHandler({
+		...store,
+		ownerKey: () => TEST_PASSWORD,
+		secureCookie: false,
+	});
+	const get = async () =>
+		(
+			await callHandler(handler, { url: "/api/diary?action=skills" })
+		).json();
+	const post = (action, body, cookie = "") =>
+		callHandler(handler, {
+			method: "POST",
+			url: "/api/diary?action=" + action,
+			body: JSON.stringify(body),
+			headers: {
+				cookie,
+				origin: "https://localhost:4321",
+				"content-type": "application/json",
+			},
+		});
+	const cookie = (await post("login", { password: TEST_PASSWORD }))
+		.getHeader("set-cookie")
+		.split(";")[0];
+	const { skills, version } = await get();
+	assert.equal(skills.length, 6);
+	assert.equal(
+		skills.find((i) => i.name === "PyTorch").description,
+		"custom",
+	);
+	assert.equal(
+		(await post("delete-skill", { version, id: "onnx" }, cookie))
+			.statusCode,
+		200,
+	);
+	assert.equal(
+		(await get()).skills.some((i) => i.id === "onnx"),
+		false,
+	);
 });

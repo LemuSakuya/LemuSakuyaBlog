@@ -6,6 +6,8 @@ import {
 } from "node:crypto";
 import { Readable } from "node:stream";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import { conflict, contentStore, RequestError } from "./content.js";
+import ai from "../src/data/ai-skills.json" with { type: "json" };
 import announcementSeed from "../src/data/announcement-seed.json" with { type: "json" };
 import seed from "../src/data/diary-seed.json" with { type: "json" };
 import skillSeed from "../src/data/skills-seed.json" with { type: "json" };
@@ -15,13 +17,23 @@ const announcementPath = "diary/announcement.json";
 const skillsPath = "profile/skills.json";
 const sessionName = "__Host-diary-session";
 const imageName = /^[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
-const conflict = "另一個分頁已更新內容。請保留草稿，重新載入最新版本。";
-
-class RequestError extends Error {
-	constructor(status, message) {
-		super(message);
-		this.status = status;
-	}
+function addAiSkills(items) {
+	const additions = ai.filter(
+		(entry) =>
+			!items.some(
+				(item) =>
+					item.id === entry.id ||
+					item.name.toLowerCase() === entry.name.toLowerCase(),
+			),
+	);
+	return [
+		...additions.map((item) => ({
+			...item,
+			category: "ai",
+			startedAt: "",
+		})),
+		...items,
+	];
 }
 
 function sameSecret(left, right) {
@@ -173,7 +185,7 @@ function skillFrom(input, previous) {
 	const color = textField(input.color, 7, true);
 	const { category, level, progress } = input;
 	if (
-		!["frontend", "backend", "database", "tools", "other"].includes(
+		!["ai", "frontend", "backend", "database", "tools", "other"].includes(
 			category,
 		)
 	)
@@ -256,6 +268,7 @@ export function diaryHandler({
 	write = put,
 	ownerKey = () => process.env.DIARY_ADMIN_PASSWORD,
 	secureCookie = true,
+	articleSource,
 } = {}) {
 	const cookieName = secureCookie ? sessionName : "diary-session";
 	async function feed() {
@@ -286,14 +299,20 @@ export function diaryHandler({
 			access: "private",
 			useCache: false,
 		});
-		if (!result) return { skills: skillSeed, version: "initial" };
+		if (!result)
+			return { skills: addAiSkills(skillSeed), version: "initial" };
 		const data = await new Response(result.stream).json();
-		if (!Array.isArray(data)) throw Error("Invalid stored skills");
-		return { skills: data, version: result.blob.etag };
+		// Legacy arrays gain the new defaults once. After any edit, respect deletions.
+		const items = Array.isArray(data) ? addAiSkills(data) : data.skills;
+		if (!Array.isArray(items)) throw Error("Invalid stored skills");
+		return { skills: items, version: result.blob.etag };
 	}
 	async function persistJson(blobPath, data, currentVersion, refetch) {
 		const payload = JSON.stringify(data);
-		if (Buffer.byteLength(payload) > 3000000)
+		if (
+			Buffer.byteLength(payload) >
+			(blobPath === "content/articles.json" ? 12000000 : 3000000)
+		)
 			throw new RequestError(413, "資料已達儲存上限。");
 		try {
 			return await write(blobPath, payload, {
@@ -314,6 +333,7 @@ export function diaryHandler({
 			throw e;
 		}
 	}
+	const content = contentStore(read, persistJson, articleSource);
 	return async (req, res) => {
 		res.setHeader("Cache-Control", "private, no-store");
 		res.setHeader("X-Content-Type-Options", "nosniff");
@@ -348,6 +368,12 @@ export function diaryHandler({
 				if (action === "skills") return json(res, 200, await skills());
 				if (action === "announcement")
 					return json(res, 200, await announcement());
+				const data = await content.get(
+					action,
+					url.searchParams,
+					loggedIn(req, key, cookieName),
+				);
+				if (data) return json(res, 200, data);
 				throw new RequestError(404, "找不到此操作。");
 			}
 			if (req.method !== "POST") {
@@ -410,7 +436,14 @@ export function diaryHandler({
 			try {
 				body = JSON.parse(
 					(
-						await readBody(req, action === "login" ? 2048 : 512000)
+						await readBody(
+							req,
+							action === "login"
+								? 2048
+								: action === "save-articles"
+									? 1500000
+									: 512000,
+						)
 					).toString(),
 				);
 			} catch (e) {
@@ -429,6 +462,8 @@ export function diaryHandler({
 				cookie(expires + "." + signature(key, expires), 8 * 3600);
 				return json(res, 200, { authenticated: true });
 			}
+			const changed = await content.change(action, body);
+			if (changed) return json(res, 200, changed);
 			if (action === "save-skill" || action === "delete-skill") {
 				const current = await skills();
 				if (current.version !== body.version)
@@ -446,7 +481,7 @@ export function diaryHandler({
 				}
 				const saved = await persistJson(
 					skillsPath,
-					next,
+					{ skills: next },
 					current.version,
 					skills,
 				);
