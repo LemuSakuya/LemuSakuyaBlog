@@ -159,6 +159,8 @@
 
 ### 🚀 部署
 
+本仓库推送到 `main` 后通过 GitHub Actions 自动部署到 DMIT。参见[自动发布与站长密码管理](deploy/dmit/README.md)。
+
 将博客部署到任何静态托管平台：
 
 - **Vercel：** 连接 GitHub 仓库到 Vercel

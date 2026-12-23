@@ -16,7 +16,29 @@
 
 Node 和 cloudflared 的独立可执行文件位于 /opt/lemublog，更新时单独维护。/etc/lemublog/ 存放 nginx.conf、tunnel.yml、editor.env 和 tunnel.json。后两份文件仅 root 可读，不进入仓库。隧道只使用该隧道的运行凭证。系统 Nginx、Xray、域名邮件及测试站使用其他配置。
 
-## 发布更新
+## 自动发布
+
+向 GitHub 的 `main` 推送更新即可。可在 [Build and Check](https://github.com/LemuSakuya/LemuSakuyaBlog/actions/workflows/build.yml) 查看每次发布的状态，或在该页选择 main 手动重跑。拉取请求只执行检查和构建。仓库保留原 Vercel 集成。
+
+工作流在 GitHub 执行测试、Astro 检查和生产构建。通过后，独立的 Deploy to DMIT 作业下载本次构建的发布包，不运行仓库中的构建脚本。服务器以低权限账号解包，检查文件、校验和与 GitHub 公开 main 最新提交，拒绝过期版本。静态文件和 API 一起切换。仅当 API 包变化或服务未运行时重启 API。内部健康检查失败会恢复上一个版本。公网检查失败时请先核对隧道和实际版本。自动发布保留当前及上一次自动部署的目录，手动发布目录单独保留。
+
+- [dmit-production 环境](https://github.com/LemuSakuya/LemuSakuyaBlog/settings/environments) 只允许 main 分支。环境机密 `DMIT_DEPLOY_KEY` 是专用 SSH 私钥，`DMIT_KNOWN_HOSTS` 是从已验证主机获得的单行 `IPv4 ssh-ed25519 公钥`。IP 变更后应核实指纹并更新后者。
+- DMIT 的 `lemublog-deploy` 账号仅允许专用公钥通过强制命令提交发布包，禁止端口转发及交互终端。服务端接收脚本固定安装在 /opt/lemublog，由 root 管理。仓库里的接收脚本修改不会自动替换服务器上的管理程序。
+- 轮换部署密钥时，生成专用 Ed25519 密钥对，将公钥和本目录的 `install-receiver.sh`、`receive.sh`、`unpack.py` 放在 DMIT 的同一临时目录。审核后以 root 在该目录执行 `bash install-receiver.sh /绝对路径/部署公钥.pub`，然后更新环境机密中的私钥。此操作会替换专用账号原先的公钥。请勿使用个人登录密钥。
+- 目前服务器通过 HTTPS 查询公开仓库 main。若要将仓库改为私有，请先为该查询配置受限的只读权限。
+
+## 修改站长密码
+
+正式站日记、公告共用 DMIT 上 `/etc/lemublog/editor.env` 的 `DIARY_ADMIN_PASSWORD`。在 Mac 仓库根目录运行以下命令。SSH 别名 DMIT_America 需要能登录。按提示输入两次新密码，输入不回显。使用 24 到 128 位大小写字母、数字、短横线或下划线。
+
+```sh
+./deploy/dmit/password.sh
+./deploy/dmit/password.sh --check
+```
+
+脚本只更新正式站的密码和本机 `~/.config/lemusakuya-blog/dmit-production-password.txt`，重启博客 API 并检查服务。旧登录会话将失效。手动在服务器修改该环境文件时，执行 `systemctl restart lemublog.service` 生效，并单独更新本机副本。请勿把站长密码提交到 Git 或配置到 GitHub Actions。测试站和 Vercel 各有独立密码。
+
+## 手动发布
 
 在 Mac 项目根目录使用已安装的依赖和 SSH 别名 DMIT_America。先将内容提交到要发布的本地分支，然后执行以下命令。构建导出 HEAD，未提交的改动和本机环境文件不会进入发布包。
 
@@ -27,7 +49,7 @@ deploy/dmit/build.sh
 deploy/dmit/publish.sh /path/to/lemublog-production.XXXXXX
 ```
 
-发布脚本校验文件，原子切换版本链接，重启博客 API 并测试首页和动态接口。检查失败时尝试切回上一版。数据库不随代码回滚。GitHub 推送仍遵循原仓库的 Vercel 配置，DMIT 采用独立发布。评论仍由原 Twikoo 服务提供。Bangumi 在每次构建时同步，主接口临时不可用时使用同账号完整快照并尝试同步在看进度。
+发布脚本校验文件，原子切换版本链接，重启博客 API 并测试首页和动态接口。检查失败时尝试切回上一版。数据库不随代码回滚。评论仍由原 Twikoo 服务提供。Bangumi 在每次构建时同步，主接口临时不可用时使用同账号完整快照并尝试同步在看进度。
 
 ## 检查和恢复
 
