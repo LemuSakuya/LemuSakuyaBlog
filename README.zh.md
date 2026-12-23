@@ -149,7 +149,9 @@
 - `pnpm update-anime`：立即同步当前模式的收藏、观看进度和评分。
 - `pnpm dev` / `pnpm start`：对应数据源的 `fetchOnDev: true` 时，启动前同步并显示番剧数据；关闭时跳过同步和开发页面加载。
 - `pnpm build`：同步数据后生成静态页面、搜索索引和字体子集。Bangumi 字体文字直接取自同一份同步结果。
-- 收藏接口失败或分页中断时，同步命令报错并保留已有的 Bangumi 数据，不写入空列表或部分列表。
+- Bangumi 同步的单次请求限时 4 秒，收藏请求遇到网络超时、限流或服务器错误会重试一次。整次网络同步限时约 35 秒，优先收齐所有分类与分页，再补充缺少的条目详情。
+- `pnpm build` 和 `pnpm dev` 在临时网络故障时优先使用同一账号在 `src/data/cache/bangumi.json` 的完整缓存。全新构建可使用 `scripts/bangumi-snapshot.json` 中经核对的公开快照。仅当备用进度接口返回的在看动画 ID 与快照完全一致时才更新集数。其余收藏变动等主接口恢复后重新构建。
+- `pnpm update-anime` 和 `pnpm update-bangumi` 手动同步时要求主接口成功。账号错误、无效数据和不完整分页会报错，原有数据保留。更新仓库快照前，应先手动同步成功、核对公开范围，并保留快照中的账号与采集日期。
 
 生成的 `src/data/bangumi-data.json` 和 `src/data/bilibili-data.json` 不提交到 Git；部署构建时重新生成。静态页面中的收藏会在下一次构建后更新。
 

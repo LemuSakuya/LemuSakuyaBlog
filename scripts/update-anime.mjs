@@ -8,9 +8,9 @@ const CONFIG_PATH = path.join(
 	"../src/config.ts",
 );
 
-function runScript(scriptPath) {
+function runScript(scriptPath, args = []) {
 	return new Promise((resolve, reject) => {
-		const script = spawn(process.execPath, [scriptPath], {
+		const script = spawn(process.execPath, [scriptPath, ...args], {
 			stdio: "inherit",
 		});
 
@@ -59,7 +59,12 @@ async function main() {
 		await runScript(path.join(scriptsDir, "update-bilibili.mjs"));
 	} else if (mode === "bangumi") {
 		console.log("Detected anime mode: bangumi, running update-bangumi.mjs");
-		await runScript(path.join(scriptsDir, "update-bangumi.mjs"));
+		const useCache =
+			process.argv.includes("--build") || process.argv.includes("--dev");
+		await runScript(
+			path.join(scriptsDir, "update-bangumi.mjs"),
+			useCache ? ["--allow-cached"] : [],
+		);
 	} else {
 		console.log(`Anime mode is "${mode}", skipping data update.`);
 	}
