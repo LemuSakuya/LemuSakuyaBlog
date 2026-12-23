@@ -1,0 +1,27 @@
+---
+import initial from "../../../data/diary-seed.json";
+import Key from "../../../i18n/i18nKey";
+import { i18n } from "../../../i18n/translation";
+import ReadingNav from "../knowledge/ReadingNav.astro";
+import DiaryFeed from "./DiaryFeed.svelte";
+
+const labels = {
+	title: i18n(Key.diary),
+	subtitle: i18n(Key.diarySubtitle),
+	count: i18n(Key.diaryCount),
+	all: i18n(Key.albumsFilterAll),
+	empty: i18n(Key.diaryNoResults),
+	tips: i18n(Key.diaryTips),
+	minutes: i18n(Key.diaryMinutesAgo),
+	hours: i18n(Key.diaryHoursAgo),
+	days: i18n(Key.diaryDaysAgo),
+	edit: i18n(Key.diaryEditor),
+	offline: i18n(Key.diaryOffline),
+};
+---
+
+<script>
+	import("../../../scripts/right-sidebar-layout.js");
+</script>
+<ReadingNav active="diary" />
+<DiaryFeed client:load {initial} {labels} />

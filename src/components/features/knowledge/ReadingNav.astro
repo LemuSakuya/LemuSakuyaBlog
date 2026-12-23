@@ -1,0 +1,64 @@
+---
+import { Icon } from "astro-icon/components";
+
+import { siteConfig } from "../../../config";
+import Key from "../../../i18n/i18nKey";
+import { i18n } from "../../../i18n/translation";
+
+interface Props {
+	active: "diary" | "knowledge";
+}
+const { active } = Astro.props;
+---
+
+<nav class="card-base flex items-center gap-2 p-2 mb-4" aria-label="內容導覽">
+	{
+		siteConfig.featurePages.diary && (
+			<a href="/" aria-current={active === "diary" ? "page" : undefined}>
+				<Icon is:inline name="material-symbols:edit-note-rounded" />
+				{i18n(Key.diary)}
+			</a>
+		)
+	}
+	<a
+		href="/knowledge/"
+		aria-current={active === "knowledge" ? "page" : undefined}
+	>
+		<Icon
+			is:inline
+			name="material-symbols:library-books-outline-rounded"
+		/>知識庫
+	</a>
+	<a href="/posts/" class="ml-auto">
+		全部文章<Icon is:inline name="material-symbols:chevron-right-rounded" />
+	</a>
+</nav>
+<style>
+	a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.55rem 0.85rem;
+		border-radius: 0.7rem;
+		font-size: 0.95rem;
+		font-weight: 600;
+		color: var(--btn-content);
+	}
+	a :global(svg) {
+		font-size: 1.25rem;
+	}
+	a:hover {
+		background: var(--btn-regular-bg);
+	}
+	a[aria-current] {
+		background: var(--btn-regular-bg-hover);
+		color: var(--primary);
+	}
+	@media (max-width: 480px) {
+		a {
+			padding: 0.5rem 0.45rem;
+			font-size: 0.85rem;
+			gap: 0.2rem;
+		}
+	}
+</style>

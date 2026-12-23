@@ -296,6 +296,11 @@ export const fullscreenWallpaperConfig: FullscreenWallpaperConfig = {
 export const navBarConfig: NavBarConfig = {
 	links: [
 		LinkPreset.Home,
+		{
+			name: "知識庫",
+			url: "/knowledge/",
+			icon: "material-symbols:library-books-outline-rounded",
+		},
 		LinkPreset.Archive,
 		// 支持自定义导航栏链接，支持多级菜单
 		{

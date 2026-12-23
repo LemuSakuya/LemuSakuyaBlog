@@ -429,3 +429,116 @@ test("only one concurrent announcement write wins per version", async (t) => {
 		);
 	}
 });
+
+test("skills reuse owner sessions, reject anonymous writes and protect concurrent edits", async (t) => {
+	const { handler, cleanup } = setupHandler();
+	t.after(cleanup);
+	const read = async () =>
+		(
+			await callHandler(handler, { url: "/api/diary?action=skills" })
+		).json();
+	const post = (
+		action,
+		data,
+		cookie = "",
+		origin = "http://localhost:4321",
+	) =>
+		callHandler(handler, {
+			method: "POST",
+			url: "/api/diary?action=" + action,
+			headers: { origin, cookie, "content-type": "application/json" },
+			body: JSON.stringify(data),
+		});
+	const initial = await read();
+	assert.equal(initial.skills.length, 55);
+	const skill = {
+		...initial.skills[0],
+		name: "新技能",
+		level: "expert",
+		progress: 93,
+	};
+	const draft = { version: initial.version, skill };
+	assert.equal((await post("save-skill", draft)).statusCode, 401);
+	assert.equal(
+		(await post("delete-skill", { id: skill.id, version: initial.version }))
+			.statusCode,
+		401,
+	);
+	const login = await post("login", { password: TEST_PASSWORD });
+	const cookie = login.getHeader("set-cookie").split(";")[0];
+	assert.equal(
+		(await post("save-skill", draft, cookie, "https://other.example"))
+			.statusCode,
+		403,
+	);
+	for (const invalid of [
+		{ color: "url(#x)" },
+		{ name: "  " },
+		{ level: "unknown" },
+		{ progress: 101 },
+		{ progress: -1 },
+		{ startedAt: "2025-13" },
+		{ endedAt: "2021-04", startedAt: "2024-09" },
+		{ icon: "https://example.com" },
+		{ category: "invalid" },
+	]) {
+		const result = await post(
+			"save-skill",
+			{ ...draft, skill: { ...skill, ...invalid } },
+			cookie,
+		);
+		assert.equal(result.statusCode, 400);
+	}
+	assert.deepEqual(await read(), initial);
+	const added = await post("save-skill", draft, cookie);
+	assert.equal(added.statusCode, 200);
+	const created = await read();
+	assert.deepEqual(created, added.json());
+	assert.equal(created.skills.length, initial.skills.length + 1);
+	assert.notEqual(created.skills[0].id, skill.id);
+	assert.equal(created.skills[0].progress, 93);
+	assert.equal((await post("save-skill", draft, cookie)).statusCode, 409);
+	const edited = await post(
+		"save-skill",
+		{
+			id: skill.id,
+			version: created.version,
+			skill: {
+				...skill,
+				name: "修改技能",
+				category: "other",
+				projects: [],
+			},
+		},
+		cookie,
+	);
+	assert.equal(edited.statusCode, 200);
+	const updated = (await read()).skills[1];
+	assert.equal(updated.name, "修改技能");
+	assert.equal(updated.category, "other");
+	assert.deepEqual(updated.projects, initial.skills[0].projects);
+	assert.equal(
+		(
+			await post(
+				"delete-skill",
+				{
+					id: created.skills[0].id,
+					version: created.version,
+				},
+				cookie,
+			)
+		).statusCode,
+		409,
+	);
+	const removed = await post(
+		"delete-skill",
+		{
+			id: created.skills[0].id,
+			version: edited.json().version,
+		},
+		cookie,
+	);
+	assert.equal(removed.statusCode, 200);
+	assert.equal((await read()).skills.length, initial.skills.length);
+	assert.equal((await read()).skills[0].id, skill.id);
+});

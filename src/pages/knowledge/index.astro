@@ -1,0 +1,124 @@
+---
+import ReadingNav from "@components/features/knowledge/ReadingNav.astro";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { getLibraries } from "@utils/knowledge";
+import { Icon } from "astro-icon/components";
+
+const libraries = await getLibraries();
+const count = libraries.reduce((n, lib) => n + lib.entries.length, 0);
+const subjects: Record<string, [string, string]> = {
+	"Digital Image Processing": ["數位影像處理", "image"],
+	Algorithm: ["演算法", "account-tree"],
+	Cybersecurity: ["網路安全", "shield"],
+	"MCU Development": ["單晶片開發", "memory"],
+	"Neural Networks": ["神經網路", "hub"],
+	"Android Development": ["Android 開發", "phone-android"],
+	"Data Structure": ["資料結構", "schema"],
+	Database: ["資料庫", "storage"],
+	NLP: ["自然語言處理", "translate"],
+	"Python Basics": ["Python 基礎", "code"],
+	"Web Crawler": ["網路爬蟲", "travel-explore"],
+	"Web Development": ["網頁開發", "web"],
+	Examples: ["範例", "layers"],
+	Guides: ["使用指南", "map"],
+	Misc: ["隨筆", "edit"],
+	Technology: ["技術筆記", "terminal"],
+};
+---
+
+<MainGridLayout title="知識庫" description="按主題瀏覽學習筆記與文章">
+	<ReadingNav active="knowledge" />
+	<section class="card-base px-5 py-6 sm:px-8 sm:py-8">
+		<header class="flex flex-wrap items-center gap-3 mb-6">
+			<h1
+				class="text-2xl sm:text-3xl font-bold text-90 border-l-4 border-[var(--primary)] pl-3"
+			>
+				知識庫
+			</h1>
+			<span class="ml-auto text-sm text-black/65 dark:text-white/65"
+				>{libraries.length} 個主題 · {count} 篇文章</span
+			>
+		</header>
+		<div class="shelves">
+			{
+				libraries.map(({ name, slug, entries }) => {
+					const [heading, glyph] = subjects[name] ?? [name, "folder"];
+					return (
+						<a
+							href={`/knowledge/${slug}/`}
+							class="shelf"
+							data-library={slug}
+						>
+							<div class="flex items-center gap-3 min-w-0">
+								<div class="symbol">
+									<Icon
+										is:inline
+										name={`material-symbols:${glyph}`}
+										class="text-2xl"
+									/>
+								</div>
+								<div class="min-w-0">
+									<h2 class="text-90 text-lg font-bold">
+										{heading}
+									</h2>
+									{heading !== name && (
+										<p class="text-black/65 dark:text-white/65 text-xs mt-0.5">
+											{name}
+										</p>
+									)}
+								</div>
+							</div>
+							<div class="flex items-center gap-2 text-sm text-black/65 dark:text-white/65 mt-4">
+								<span class="text-[var(--primary)] font-semibold flex-shrink-0">
+									{entries.length} 篇
+								</span>
+								<span class="truncate">
+									{entries[0].data.title}
+								</span>
+								<Icon
+									is:inline
+									name="material-symbols:chevron-right-rounded"
+									class="text-xl shrink-0 ml-auto text-[var(--primary)]"
+								/>
+							</div>
+						</a>
+					);
+				})
+			}
+		</div>
+	</section>
+</MainGridLayout>
+<style>
+	.shelves {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+		gap: 1rem;
+	}
+	.shelf {
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		min-width: 0;
+		border: 1px solid var(--line-divider);
+		border-radius: 1rem;
+		padding: 1.15rem;
+		transition:
+			background 0.2s,
+			border-color 0.2s;
+	}
+	.shelf:hover,
+	.shelf:focus-visible {
+		background: color-mix(in srgb, var(--primary) 5%, transparent);
+		border-color: var(--primary);
+	}
+	.symbol {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 2.9rem;
+		height: 2.9rem;
+		border-radius: 0.85rem;
+		background: var(--btn-regular-bg);
+		color: var(--primary);
+	}
+</style>

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Cloudflare Tunnel | lemublog-dmit-prod | 两个已代理的网站 CNAME 连接 DMIT 的出站隧道。其他 Host 返回 404 |
 | lemublog-web | 127.0.0.1:18580 | 独立 Nginx。只暴露 current/public 和 /api/diary |
-| lemublog | 127.0.0.1:18581 | 站主认证、日记、公告、点赞及上传图片。只允许访问本机网络 |
+| lemublog | 127.0.0.1:18581 | 站主认证、日记、公告、技能、点赞及上传图片。只允许访问本机网络 |
 | lemublog-tunnel | 127.0.0.1:18582 | 隧道健康检查与指标 |
 | 当前版本 | /srv/lemublog/current | 指向一个 release 目录，包含 public、server.mjs 和 REVISION |
 | 持久数据 | /var/lib/lemublog/blog.sqlite | 首次启动从 /opt/lemublog/seed 导入公开内容，此后独立保存 |
@@ -27,6 +27,14 @@ Node 和 cloudflared 的独立可执行文件位于 /opt/lemublog，更新时单
 - 轮换部署密钥时，生成专用 Ed25519 密钥对，将公钥和本目录的 `install-receiver.sh`、`receive.sh`、`unpack.py` 放在 DMIT 的同一临时目录。审核后以 root 在该目录执行 `bash install-receiver.sh /绝对路径/部署公钥.pub`，然后更新环境机密中的私钥。此操作会替换专用账号原先的公钥。请勿使用个人登录密钥。
 - 目前服务器通过 HTTPS 查询公开仓库 main。若要将仓库改为私有，请先为该查询配置受限的只读权限。
 
+## 日记、知识库与技能展示
+
+首页和 `/diary/` 显示同一份日记。`/knowledge/` 在构建时按已发布文章的分类生成知识库，各分类页链接到原文。完整的文章列表在 `/posts/`，原来的数字分页地址仍然有效。
+
+在 [技能展示](https://lemusakuya.com/skills/) 选择「編輯技能」，用站长密码登录后可新增、修改或删除。学习时间按开始、结束月份计算，留空结束月份表示持续至今。等级和熟练度可以分别手动设置，选择「自動」或清空百分比即可恢复自动计算。
+
+首次保存前读取 `src/data/skills-seed.json`。保存后使用正式站 SQLite 中的 `profile/skills.json`，随整库备份，后续发布不会覆盖。读取使用 `GET /api/diary?action=skills`，写入使用 `save-skill` 和 `delete-skill`，要求有效的站长会话和当前版本。遇到版本冲突时，请保留未保存的修改，重新载入最新数据后再编辑。
+
 ## 点赞计数
 
 博客悬浮爱心、文章爱心分别累计，每个公网 IP 每天全站合计可赞 100 次，北京时间零点刷新额度。同一网络出口下的设备共享额度。打开的前台页面每 5 秒同步一次，重新聚焦时立即同步。首页和文章按钮均使用 `/api/diary?action=likes`，该接口允许访客点赞，日记和公告写入仍需站主登录。
@@ -41,7 +49,7 @@ curl -fsS 'https://lemusakuya.com/api/diary?action=likes'
 
 ## 修改站长密码
 
-正式站日记、公告共用 DMIT 上 `/etc/lemublog/editor.env` 的 `DIARY_ADMIN_PASSWORD`。在 Mac 仓库根目录运行以下命令。SSH 别名 DMIT_America 需要能登录。按提示输入两次新密码，输入不回显。使用 24 到 128 位大小写字母、数字、短横线或下划线。
+正式站日记、公告、技能展示共用 DMIT 上 `/etc/lemublog/editor.env` 的 `DIARY_ADMIN_PASSWORD`。在 Mac 仓库根目录运行以下命令。SSH 别名 DMIT_America 需要能登录。按提示输入两次新密码，输入不回显。使用 24 到 128 位大小写字母、数字、短横线或下划线。
 
 ```sh
 ./deploy/dmit/password.sh

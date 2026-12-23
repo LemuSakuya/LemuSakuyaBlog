@@ -1,0 +1,11 @@
+---
+import DiaryContent from "@components/features/diary/DiaryContent.astro";
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { siteConfig } from "../config";
+
+if (!siteConfig.featurePages.diary) return Astro.redirect("/knowledge/");
+---
+
+<MainGridLayout>
+	<DiaryContent />
+</MainGridLayout>

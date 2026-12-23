@@ -8,9 +8,11 @@ import { Readable } from "node:stream";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import announcementSeed from "../src/data/announcement-seed.json" with { type: "json" };
 import seed from "../src/data/diary-seed.json" with { type: "json" };
+import skillSeed from "../src/data/skills-seed.json" with { type: "json" };
 
 const feedPath = "diary/published.json";
 const announcementPath = "diary/announcement.json";
+const skillsPath = "profile/skills.json";
 const sessionName = "__Host-diary-session";
 const imageName = /^[a-f0-9-]{36}\.(png|jpg|webp|gif)$/;
 const conflict = "另一個分頁已更新內容。請保留草稿，重新載入最新版本。";
@@ -164,6 +166,59 @@ function announcementLink(input = {}) {
 	return { enable: true, text, url, external: input.external === true };
 }
 
+function skillFrom(input, previous) {
+	if (!input || typeof input !== "object" || Array.isArray(input))
+		throw new RequestError(400, "請填寫技能資料。");
+	const icon = textField(input.icon, 100, true);
+	const color = textField(input.color, 7, true);
+	const { category, level, progress } = input;
+	if (
+		!["frontend", "backend", "database", "tools", "other"].includes(
+			category,
+		)
+	)
+		throw new RequestError(400, "請選擇技能分類。");
+	if (!/^[a-z0-9-]+:[a-z0-9-]+$/.test(icon) || !/^#[0-9a-f]{6}$/i.test(color))
+		throw new RequestError(400, "請檢查圖示名稱與顏色。");
+	const startedAt = textField(input.startedAt, 7);
+	const endedAt = textField(input.endedAt, 7);
+	const month = /^\d{4}-(0[1-9]|1[0-2])$/;
+	if (
+		(startedAt && !month.test(startedAt)) ||
+		(endedAt && (!startedAt || !month.test(endedAt) || endedAt < startedAt))
+	)
+		throw new RequestError(400, "請檢查開始與結束月份。");
+	if (
+		level !== undefined &&
+		![
+			"unstarted",
+			"beginner",
+			"intermediate",
+			"advanced",
+			"expert",
+		].includes(level)
+	)
+		throw new RequestError(400, "技能等級無效。");
+	if (
+		progress !== undefined &&
+		(!Number.isInteger(progress) || progress < 0 || progress > 100)
+	)
+		throw new RequestError(400, "熟練度應為 0 到 100 的整數。");
+	return {
+		...previous,
+		id: previous?.id ?? randomUUID(),
+		name: textField(input.name, 80, true),
+		description: textField(input.description, 1000),
+		icon,
+		category,
+		color,
+		startedAt,
+		endedAt: endedAt || undefined,
+		level,
+		progress,
+	};
+}
+
 function announcementFrom(input) {
 	if (!input || typeof input !== "object" || Array.isArray(input))
 		throw new RequestError(400, "缺少公告內容。");
@@ -226,6 +281,16 @@ export function diaryHandler({
 			version: result.blob.etag,
 		};
 	}
+	async function skills() {
+		const result = await read(skillsPath, {
+			access: "private",
+			useCache: false,
+		});
+		if (!result) return { skills: skillSeed, version: "initial" };
+		const data = await new Response(result.stream).json();
+		if (!Array.isArray(data)) throw Error("Invalid stored skills");
+		return { skills: data, version: result.blob.etag };
+	}
 	async function persistJson(blobPath, data, currentVersion, refetch) {
 		const payload = JSON.stringify(data);
 		if (Buffer.byteLength(payload) > 3000000)
@@ -280,6 +345,7 @@ export function diaryHandler({
 					return;
 				}
 				if (action === "feed") return json(res, 200, await feed());
+				if (action === "skills") return json(res, 200, await skills());
 				if (action === "announcement")
 					return json(res, 200, await announcement());
 				throw new RequestError(404, "找不到此操作。");
@@ -362,6 +428,29 @@ export function diaryHandler({
 				const expires = String(Date.now() + 8 * 3600000);
 				cookie(expires + "." + signature(key, expires), 8 * 3600);
 				return json(res, 200, { authenticated: true });
+			}
+			if (action === "save-skill" || action === "delete-skill") {
+				const current = await skills();
+				if (current.version !== body.version)
+					throw new RequestError(409, conflict);
+				const next = [...current.skills];
+				const index = next.findIndex((item) => item.id === body.id);
+				if (index < 0 && (body.id != null || action === "delete-skill"))
+					throw new RequestError(404, "找不到這項技能。");
+				if (action === "delete-skill") {
+					next.splice(index, 1);
+				} else {
+					const updated = skillFrom(body.skill, next[index]);
+					if (index < 0) next.unshift(updated);
+					else next[index] = updated;
+				}
+				const saved = await persistJson(
+					skillsPath,
+					next,
+					current.version,
+					skills,
+				);
+				return json(res, 200, { skills: next, version: saved.etag });
 			}
 			if (action === "save-announcement") {
 				const next = announcementFrom(body.announcement);

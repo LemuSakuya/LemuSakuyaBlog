@@ -5,7 +5,8 @@
 		AnnouncementData,
 		AnnouncementPayload,
 	} from "../../../data/announcement";
-	import { diaryApi, type DiaryItem } from "../../../data/diary";
+	import type { DiaryItem } from "../../../data/diary";
+	import { api, ApiError } from "../../../data/editor-api";
 
 	type Feed = { entries: DiaryItem[]; version: string };
 	type Draft = Omit<DiaryItem, "id"> & { id?: DiaryItem["id"] };
@@ -91,41 +92,6 @@
 		}
 		dirty = false;
 		message = "";
-	}
-
-	class ApiError extends Error {
-		status: number;
-		constructor(status: number, message: string) {
-			super(message);
-			this.status = status;
-		}
-	}
-
-	async function api(action: string, body?: unknown) {
-		const upload = body instanceof File;
-		const res = await fetch(
-			diaryApi + "?action=" + action,
-			body === undefined
-				? { cache: "no-store" }
-				: {
-						method: "POST",
-						cache: "no-store",
-						headers: {
-							"Content-Type": upload
-								? "application/octet-stream"
-								: "application/json",
-						},
-						body: upload ? body : JSON.stringify(body),
-					},
-		);
-		const data = await res.json().catch(() => ({}));
-		if (!res.ok) {
-			throw new ApiError(
-				res.status,
-				data.error || "服務暫時無法使用，請稍後重試。",
-			);
-		}
-		return data;
 	}
 
 	function setFeed(data: Feed) {
