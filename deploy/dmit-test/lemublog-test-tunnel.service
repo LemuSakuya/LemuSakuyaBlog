@@ -1,0 +1,22 @@
+[Unit]
+Description=LemuSakuya test HTTPS tunnel
+Wants=network-online.target
+After=network-online.target lemublog-test-web.service
+StartLimitIntervalSec=0
+
+[Service]
+DynamicUser=yes
+Environment=HOME=/run/lemublog-test-tunnel
+RuntimeDirectory=lemublog-test-tunnel
+ExecStart=/opt/lemublog-test/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:18482 --url http://127.0.0.1:18480
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+MemoryMax=160M
+CPUQuota=25%
+
+[Install]
+WantedBy=multi-user.target
