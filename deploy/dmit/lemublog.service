@@ -1,0 +1,25 @@
+[Unit]
+Description=LemuSakuya production diary and announcement API
+
+[Service]
+DynamicUser=yes
+StateDirectory=lemublog
+StateDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/opt/lemublog
+Environment=BLOG_PORT=18581
+EnvironmentFile=/etc/lemublog/editor.env
+ExecStart=/opt/lemublog/node /srv/lemublog/current/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=192M
+CPUQuota=25%
+
+[Install]
+WantedBy=multi-user.target

@@ -31,7 +31,7 @@ replace("src/pages/diary/edit.astro", "<DiaryEditor client:load />",
 const astro = createRequire(createRequire(import.meta.url).resolve("astro"));
 const { build } = createRequire(astro.resolve("vite"))("esbuild");
 await build({
-    entryPoints: ["deploy/dmit-test/server.mjs"], outfile: "../server.mjs", bundle: true,
+    entryPoints: ["deploy/dmit/server.mjs"], outfile: "../server.mjs", bundle: true,
     platform: "node", format: "esm", target: "node22",
     banner: { js: 'import { createRequire } from "node:module"; const require=createRequire(import.meta.url);' },
 });

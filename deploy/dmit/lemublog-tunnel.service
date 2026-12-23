@@ -1,0 +1,23 @@
+[Unit]
+Description=LemuSakuya production HTTPS tunnel
+Wants=network-online.target
+After=network-online.target lemublog-web.service
+StartLimitIntervalSec=0
+
+[Service]
+DynamicUser=yes
+Environment=HOME=/run/lemublog-tunnel
+RuntimeDirectory=lemublog-tunnel
+LoadCredential=tunnel.json:/etc/lemublog/tunnel.json
+ExecStart=/opt/lemublog/cloudflared tunnel --config /etc/lemublog/tunnel.yml --no-autoupdate --metrics 127.0.0.1:18582 run --credentials-file %d/tunnel.json
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+MemoryMax=160M
+CPUQuota=35%
+
+[Install]
+WantedBy=multi-user.target

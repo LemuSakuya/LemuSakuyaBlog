@@ -1,0 +1,23 @@
+[Unit]
+Description=Loopback web server for LemuSakuya production site
+After=lemublog.service
+Wants=lemublog.service
+
+[Service]
+DynamicUser=yes
+RuntimeDirectory=lemublog-web
+ExecStart=/usr/sbin/nginx -e stderr -p /run/lemublog-web/ -c /etc/lemublog/nginx.conf -g "daemon off;"
+KillSignal=SIGQUIT
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=96M
+CPUQuota=25%
+
+[Install]
+WantedBy=multi-user.target

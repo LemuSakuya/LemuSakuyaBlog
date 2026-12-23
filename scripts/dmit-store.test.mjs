@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { BlobPreconditionFailedError } from "@vercel/blob";
-import { openStore } from "../deploy/dmit-test/store.mjs";
+import { openStore } from "../deploy/dmit/store.mjs";
 
 test("test-site data survives restarts and rejects stale updates", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "blog-store-"));

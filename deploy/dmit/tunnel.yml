@@ -1,0 +1,7 @@
+tunnel: 85fd6be1-76cc-4b6f-a719-4fa4dbee7486
+ingress:
+  - hostname: lemusakuya.com
+    service: http://127.0.0.1:18580
+  - hostname: www.lemusakuya.com
+    service: http://127.0.0.1:18580
+  - service: http_status:404
