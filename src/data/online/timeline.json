@@ -1,11 +1,93 @@
 [
 	{
+		"title": "Bachelor's Degree in Artificial Intelligence",
+		"description": "Currently pursuing a bachelor's degree in Artificial Intelligence at Hunan Normal University. My research interests lie in embodied AI, autonomous robotics, and machine learning, with a particular focus on robotic perception, autonomous navigation, and multi-agent decision-making.",
+		"startDate": "2024-09-01",
+		"featured": false,
+		"type": "education",
+		"organization": "Hunan Normal University",
+		"position": "President of HUNNU CA",
+		"location": "Changsha, Hunan, China",
+		"skills": [
+			"Python",
+			"C++",
+			"PyTorch",
+			"Machine Learning",
+			"Deep Learning",
+			"Computer Vision",
+			"Embodied AI",
+			"ROS 2",
+			"Autonomous Navigation",
+			"Multi-Agent Systems"
+		],
+		"achievements": [
+			"Participating in an Undergraduate Innovation and Entrepreneurship Training Program.",
+			"National First Prize at the 2026 China Robot Competition and RoboCup China Open.",
+			"Runner-Up in the RCAP Humanoid Industry Challenge at the RoboCup Asia-Pacific Changsha Invitational Tournament 2026."
+		],
+		"links": [],
+		"color": "#059669",
+		"id": "e9111075-b879-4c59-a70d-caea632aef7f"
+	},
+	{
+		"title": "2nd Prize — RoboCup Asia-Pacific Changsha Invitational Tournament 2026",
+		"description": "Served as Deputy Lead for Mapping and Navigation on Team Triple-Lucky in the RCAP Humanoid Industry Challenge. Contributed to the development of autonomous mapping and navigation capabilities for the Z01 bipedal humanoid robot, enabling autonomous task execution in industrial environments.",
+		"startDate": "2026-12-17",
+		"endDate": "2026-12-20",
+		"featured": true,
+		"type": "achievement",
+		"organization": "RoboCup Asia-Pacific Confederation (RCAP)",
+		"position": "Deputy Lead, Mapping & Navigation",
+		"location": "Changsha, Hunan, China",
+		"skills": [
+			"Embodied AI",
+			"Humanoid Robotics",
+			"Autonomous Navigation",
+			"Robotic Mapping",
+			"Motion Planning",
+			"Spatial Perception"
+		],
+		"achievements": [
+			"Secured 2nd Place in the RCAP Humanoid Industry Challenge at the RoboCup Asia-Pacific Changsha Invitational Tournament 2026."
+		],
+		"links": [],
+		"color": "#ca8a04",
+		"id": "a987d1f9-5e8d-42bb-88d6-86d594034d4b"
+	},
+	{
+		"title": "National First Prize — RoboCup China Open 2026",
+		"description": "Competed in the FIRA 11v11 Robot Soccer Simulation event at the 2026 China Robot Competition and RoboCup China Open. The competition focused on multi-agent collaboration, autonomous decision-making, and real-time tactical coordination in a dynamic simulated soccer environment.",
+		"startDate": "2026-10-16",
+		"endDate": "2026-10-18",
+		"featured": true,
+		"type": "achievement",
+		"organization": "Chinese Association of Automation (CAA)",
+		"position": "Team Member",
+		"location": "Hangzhou, Zhejiang, China",
+		"skills": [
+			"Multi-Agent Systems",
+			"Robot Soccer",
+			"Artificial Intelligence",
+			"Decision-Making",
+			"Motion Planning",
+			"Robotics Simulation"
+		],
+		"achievements": [
+			"Awarded National First Prize in the FIRA 11v11 Robot Soccer Simulation event."
+		],
+		"links": [],
+		"color": "#ca8a04",
+		"id": "ae265c6a-61da-4f36-91ca-ae667efd3aef"
+	},
+	{
 		"title": "Studying Computer Science and Technology",
 		"description": "Currently studying Computer Science and Technology, focusing on machine learning and artificial intelligence.",
 		"startDate": "2024-09-01",
+		"endDate": "2028-06-30",
 		"featured": true,
 		"type": "education",
 		"organization": "Hunan Normal University",
+		"position": "",
 		"location": "Changsha",
 		"skills": [
 			"Python",
@@ -19,6 +101,7 @@
 			"Current GPA: 3.81/5.00",
 			"Conducting an innovative training program for college students"
 		],
+		"links": [],
 		"icon": "material-symbols:school",
 		"color": "#059669",
 		"id": "current-study"
@@ -74,8 +157,12 @@
 		"title": "First Programming Experience",
 		"description": "First encountered programming in high school IT class, started learning Python basic syntax.",
 		"startDate": "2021-03-01",
+		"endDate": "2025-12-31",
 		"featured": false,
 		"type": "education",
+		"organization": "",
+		"position": "",
+		"location": "",
 		"skills": [
 			"Python",
 			"Basic Programming Concepts"
@@ -85,23 +172,26 @@
 			"Learned basic loops and conditional statements",
 			"Developed interest in programming"
 		],
+		"links": [],
 		"icon": "material-symbols:code",
 		"color": "#7C3AED",
 		"id": "first-programming-experience"
 	},
 	{
-		"title": "MCM/ICM Honorable Mention",
+		"title": "Honorable Mention — MCM/ICM",
 		"description": "Won the Honorable Mention award in the MCM/ICM competition",
 		"startDate": "2026-02-14",
 		"endDate": "2026-05-13",
 		"featured": true,
 		"type": "achievement",
 		"organization": "Hunan Normal University",
+		"position": "",
 		"location": "Changsha, Hunan",
 		"skills": [],
 		"achievements": [
 			"Honorable Mention award in the MCM/ICM competition"
 		],
+		"links": [],
 		"icon": "material-symbols:emoji-events",
 		"color": "#CA8A04",
 		"id": "honor-example-provincial-math"
